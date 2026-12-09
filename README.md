@@ -53,13 +53,6 @@ npm run build
 
 This creates `dist/bookmark-toolbar-2-new-tab.xpi`.
 
-### Load in Firefox
-- **Temporary (for testing / development)**:
-  1. Open `about:debugging#/runtime/this-firefox` in Firefox.
-  2. Click **Load Temporary Add-on…** and select `src/manifest.json` (or `dist/bookmark-toolbar-2-new-tab.xpi`).
-- **Permanent (unsigned `.xpi`)**:
-  - Install `dist/bookmark-toolbar-2-new-tab.xpi` via `about:addons` (requires Firefox Developer Edition / Nightly / ESR with `xpinstall.signatures.required` set to `false`, or signing via AMO).
-
 ## Hiding the Firefox Bookmarks Toolbar
 
 Firefox WebExtensions cannot programmatically toggle the native browser Bookmarks Toolbar visibility. To hide it once your bookmarks are on the New Tab page:
@@ -82,22 +75,3 @@ npm start
 # Build the installable .xpi package into dist/bookmark-toolbar-2-new-tab.xpi
 npm run build
 ```
-
-## Project Structure
-
-```text
-src/
-├── background.js        # Captures native Firefox tab favicons into browser.storage.local
-├── icons/icon.svg       # Extension icon
-├── manifest.json        # Firefox WebExtension Manifest V3 configuration
-└── newtab/
-    ├── newtab.html      # New Tab page entry point
-    ├── newtab.css       # Theme-aware masonry layout & styling
-    └── newtab.js        # Bookmarks rendering, masonry layout, theme & radius detection
-tests/
-└── newtab.test.js       # Unit tests (node:test)
-```
-
-## License
-
-This project is licensed under the [MIT License](./LICENSE).
