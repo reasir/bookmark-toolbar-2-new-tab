@@ -1,0 +1,335 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const {
+  TOOLBAR_FOLDER_ID,
+  GNOME_FOLDER_ICON_MASK,
+  FIREFOX_FOLDER_ICON_MASK,
+  parseColorToRgb,
+  resolveThemeVariables,
+  detectThemeRadii,
+  getFaviconUrl,
+  getNodeType,
+  partitionToolbarChildren,
+  fetchToolbarChildren,
+  renderToolbarBookmarks
+} = require("../src/newtab/newtab.js");
+
+class FakeElement {
+  constructor(tagName) {
+    this.tagName = tagName.toLowerCase();
+    this.className = "";
+    this.children = [];
+    this.attributes = {};
+    this.style = {
+      props: {},
+      setProperty(k, v) {
+        this.props[k] = v;
+      },
+      removeProperty(k) {
+        delete this.props[k];
+      }
+    };
+    this._textContent = "";
+    this.listeners = {};
+  }
+
+  set textContent(val) {
+    this._textContent = String(val);
+    if (val === "") {
+      this.children = [];
+    }
+  }
+
+  get textContent() {
+    if (this.children.length === 0) return this._textContent;
+    return this._textContent + this.children.map((c) => c.textContent).join("");
+  }
+
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+    if (name === "class") this.className = String(value);
+  }
+
+  getAttribute(name) {
+    return this.attributes[name];
+  }
+
+  appendChild(child) {
+    this.children.push(child);
+    return child;
+  }
+
+  addEventListener(event, fn) {
+    this.listeners[event] = fn;
+  }
+
+  querySelectorAll(predicate) {
+    const results = [];
+    const visit = (el) => {
+      if (predicate(el)) results.push(el);
+      for (const c of el.children || []) visit(c);
+    };
+    for (const c of this.children) visit(c);
+    return results;
+  }
+}
+
+function createFakeDocument() {
+  return {
+    documentElement: new FakeElement("html"),
+    createElement(tag) {
+      return new FakeElement(tag);
+    },
+    createElementNS(_ns, tag) {
+      return new FakeElement(tag);
+    }
+  };
+}
+
+test("parseColorToRgb parses hex and rgb strings", () => {
+  assert.deepEqual(parseColorToRgb("#1c1b22"), [28, 27, 34]);
+  assert.deepEqual(parseColorToRgb("#fff"), [255, 255, 255]);
+  assert.deepEqual(parseColorToRgb("rgb(10, 20, 30)"), [10, 20, 30]);
+  assert.deepEqual(parseColorToRgb([5, 15, 25]), [5, 15, 25]);
+  assert.equal(parseColorToRgb(null), null);
+});
+
+test("resolveThemeVariables detects dark/light scheme and maps Firefox theme colors", () => {
+  const darkTheme = {
+    colors: {
+      ntp_background: "#1c1b22",
+      ntp_text: "#fbfbfe",
+      toolbar: "#2b2a33",
+      toolbar_field_border_focus: "#00ddff"
+    }
+  };
+  const resolvedDark = resolveThemeVariables(darkTheme, false);
+  assert.equal(resolvedDark.scheme, "dark");
+  assert.equal(resolvedDark.vars["--nt-bg"], "#1c1b22");
+  assert.equal(resolvedDark.vars["--nt-card-bg"], "#2b2a33");
+  assert.equal(resolvedDark.vars["--nt-text"], "#fbfbfe");
+  assert.equal(resolvedDark.vars["--nt-accent"], "#00ddff");
+
+  const lightTheme = {
+    colors: {
+      frame: "#f0f0f4",
+      toolbar_text: "#15141a"
+    }
+  };
+  const resolvedLight = resolveThemeVariables(lightTheme, true);
+  assert.equal(resolvedLight.scheme, "light");
+  assert.equal(resolvedLight.vars["--nt-bg"], "#f0f0f4");
+  assert.equal(resolvedLight.vars["--nt-text"], "#15141a");
+});
+
+test("detectThemeRadii auto-detects custom GNOME theme radii/icons or uses Firefox Nova GUI defaults", () => {
+  const doc = createFakeDocument();
+
+  const makeMockWin = (varsMap) => ({
+    getComputedStyle() {
+      return {
+        getPropertyValue(prop) {
+          return varsMap[prop] || "";
+        }
+      };
+    }
+  });
+
+  // 1. Custom GNOME theme variables present -> GNOME radii and GNOME folder-symbolic mask
+  const gnomeRadii = detectThemeRadii(
+    doc,
+    makeMockWin({
+      "--gnome-card-radius": "12px",
+      "--gnome-button-radius": "9px"
+    })
+  );
+  assert.equal(gnomeRadii["--nt-card-radius"], "12px");
+  assert.equal(gnomeRadii["--nt-item-radius"], "9px");
+  assert.equal(gnomeRadii["--nt-folder-icon-mask"], GNOME_FOLDER_ICON_MASK);
+
+  // 2. Clean Firefox (Nova GUI locked on by default, no custom userContent.css vars) -> Nova radii & native Firefox folder.svg mask
+  const novaRadii = detectThemeRadii(doc, makeMockWin({}));
+  assert.equal(novaRadii["--nt-card-radius"], "16px");
+  assert.equal(novaRadii["--nt-item-radius"], "9999px");
+  assert.equal(novaRadii["--nt-folder-icon-mask"], FIREFOX_FOLDER_ICON_MASK);
+  assert.notEqual(GNOME_FOLDER_ICON_MASK, FIREFOX_FOLDER_ICON_MASK);
+});
+
+test("getFaviconUrl resolves cached Firefox favicons by exact URL or origin without network requests", () => {
+  const mockCache = {
+    "https://developer.mozilla.org": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "https://github.com/specific": "data:image/svg+xml;utf8,<svg/>"
+  };
+
+  assert.equal(
+    getFaviconUrl("https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons", mockCache),
+    mockCache["https://developer.mozilla.org"]
+  );
+  assert.equal(
+    getFaviconUrl("https://github.com/specific", mockCache),
+    mockCache["https://github.com/specific"]
+  );
+  assert.equal(getFaviconUrl("https://unvisited.example.com", mockCache), null);
+  assert.equal(getFaviconUrl("about:config", mockCache), null);
+});
+
+test("partitionToolbarChildren separates root bookmark links and first-level folders", () => {
+  const sample = [
+    { id: "1", type: "bookmark", title: "MDN", url: "https://developer.mozilla.org" },
+    { id: "2", type: "separator" },
+    {
+      id: "3",
+      type: "folder",
+      title: "Work",
+      children: [{ id: "4", type: "bookmark", title: "GitHub", url: "https://github.com" }]
+    }
+  ];
+
+  const { rootItems, firstLevelFolders } = partitionToolbarChildren(sample);
+  assert.equal(rootItems.length, 1);
+  assert.equal(rootItems[0].title, "MDN");
+  assert.equal(firstLevelFolders.length, 1);
+  assert.equal(firstLevelFolders[0].title, "Work");
+  assert.equal(getNodeType(sample[1]), "separator");
+});
+
+test("renderToolbarBookmarks renders first-level folders expanded as titles and sub-directories collapsed by default", () => {
+  const doc = createFakeDocument();
+  const container = doc.createElement("div");
+
+  const toolbarData = [
+    { id: "b1", type: "bookmark", title: "Direct Link", url: "https://example.com" },
+    {
+      id: "f1",
+      type: "folder",
+      title: "First Level Folder",
+      children: [
+        { id: "b2", type: "bookmark", title: "Inside Folder", url: "https://mozilla.org" },
+        {
+          id: "sub1",
+          type: "folder",
+          title: "Nested Subfolder",
+          children: [
+            { id: "b3", type: "bookmark", title: "Deep Link", url: "https://rust-lang.org" }
+          ]
+        }
+      ]
+    }
+  ];
+
+  renderToolbarBookmarks(toolbarData, container, doc);
+
+  const rootBars = container.querySelectorAll((el) => el.className === "root-links-bar");
+  assert.equal(rootBars.length, 1);
+
+  const folderCards = container.querySelectorAll((el) => el.className === "folder-card");
+  assert.equal(folderCards.length, 1);
+
+  // First-level folder has an h2 static title (not wrapped in <details>)
+  assert.equal(folderCards[0].tagName, "section");
+  const cardTitle = folderCards[0].children[0];
+  assert.equal(cardTitle.tagName, "h2");
+  assert.equal(cardTitle.className, "folder-card-title");
+  assert.equal(cardTitle.textContent, "First Level Folder");
+
+  // Sub-directory is rendered as <details> and is collapsed by default (no open attribute/property)
+  const detailsEls = folderCards[0].querySelectorAll((el) => el.tagName === "details");
+  assert.equal(detailsEls.length, 1);
+  assert.equal(detailsEls[0].open, undefined);
+  assert.equal(detailsEls[0].getAttribute("open"), undefined);
+
+  const summaries = detailsEls[0].querySelectorAll((el) => el.tagName === "summary");
+  assert.equal(summaries.length, 1);
+  assert.ok(summaries[0].textContent.includes("Nested Subfolder"));
+});
+
+test("fetchToolbarChildren queries toolbar_____ subtree", async () => {
+  let requestedId = null;
+  const mockApi = {
+    async getSubTree(id) {
+      requestedId = id;
+      return [
+        {
+          id: TOOLBAR_FOLDER_ID,
+          children: [{ id: "1", title: "Item 1", url: "https://example.org" }]
+        }
+      ];
+    }
+  };
+
+  const children = await fetchToolbarChildren(mockApi);
+  assert.equal(requestedId, "toolbar_____");
+  assert.equal(children.length, 1);
+  assert.equal(children[0].title, "Item 1");
+});
+
+test("renderToolbarBookmarks packs subsequent folders under shorter upper folders (masonry columns)", () => {
+  const doc = createFakeDocument();
+  const container = doc.createElement("div");
+
+  // 2 columns layout (container width ~600-800 defaults to 1200 in headless, so let's test with 4 folders across columns)
+  const toolbarData = [
+    {
+      id: "tall-col-0",
+      type: "folder",
+      title: "Tall Folder 1",
+      children: Array.from({ length: 12 }, (_, i) => ({
+        id: `t_${i}`,
+        type: "bookmark",
+        title: `Link ${i}`,
+        url: `https://example.com/${i}`
+      }))
+    },
+    {
+      id: "short-col-1",
+      type: "folder",
+      title: "Short Folder 2",
+      children: [
+        { id: "s_1", type: "bookmark", title: "Short Link", url: "https://example.com/s1" }
+      ]
+    },
+    {
+      id: "tall-col-2",
+      type: "folder",
+      title: "Tall Folder 3",
+      children: Array.from({ length: 10 }, (_, i) => ({
+        id: `t3_${i}`,
+        type: "bookmark",
+        title: `Link ${i}`,
+        url: `https://example.com/3/${i}`
+      }))
+    },
+    {
+      id: "tall-col-3",
+      type: "folder",
+      title: "Tall Folder 4",
+      children: Array.from({ length: 10 }, (_, i) => ({
+        id: `t4_${i}`,
+        type: "bookmark",
+        title: `Link ${i}`,
+        url: `https://example.com/4/${i}`
+      }))
+    },
+    {
+      id: "next-folder-5",
+      type: "folder",
+      title: "Packed Under Short Folder 2",
+      children: [
+        { id: "n_1", type: "bookmark", title: "Next Link", url: "https://example.com/n1" }
+      ]
+    }
+  ];
+
+  renderToolbarBookmarks(toolbarData, container, doc);
+
+  const columns = container.querySelectorAll((el) => el.className === "folders-column");
+  assert.equal(columns.length, 4);
+
+  // Column 1 had "Short Folder 2" (shortest of the first 4), so the 5th folder must be placed right after it in Column 1
+  assert.equal(columns[1].children.length, 2);
+  assert.equal(columns[1].children[0].children[0].textContent, "Short Folder 2");
+  assert.equal(columns[1].children[1].children[0].textContent, "Packed Under Short Folder 2");
+});

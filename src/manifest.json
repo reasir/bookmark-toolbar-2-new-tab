@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Bookmark Toolbar 2 New Tab",
+  "version": "1.0.0",
+  "description": "Displays Bookmarks Toolbar folders and links on the New Tab page in a responsive grid adapted to your Firefox theme.",
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "permissions": [
+    "bookmarks",
+    "theme",
+    "tabs",
+    "storage"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab/newtab.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "bookmark-toolbar-2-new-tab@local.extension",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
+}
