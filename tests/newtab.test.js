@@ -14,13 +14,15 @@ const {
   getNodeType,
   partitionToolbarChildren,
   fetchToolbarChildren,
-  renderToolbarBookmarks
+  renderToolbarBookmarks,
+  updateRenderedFavicons
 } = require("../src/newtab/newtab.js");
 
 class FakeElement {
-  constructor(tagName) {
+  constructor(tagName, isSvg = false) {
     this.tagName = tagName.toLowerCase();
-    this.className = "";
+    this._isSvg = isSvg;
+    this.className = isSvg ? { baseVal: "", animVal: "" } : "";
     this.children = [];
     this.attributes = {};
     this.style = {
@@ -50,7 +52,13 @@ class FakeElement {
 
   setAttribute(name, value) {
     this.attributes[name] = String(value);
-    if (name === "class") this.className = String(value);
+    if (name === "class") {
+      if (this._isSvg) {
+        this.className = { baseVal: String(value), animVal: String(value) };
+      } else {
+        this.className = String(value);
+      }
+    }
   }
 
   getAttribute(name) {
@@ -60,6 +68,16 @@ class FakeElement {
   appendChild(child) {
     this.children.push(child);
     return child;
+  }
+
+  insertBefore(newNode, refNode) {
+    const idx = this.children.indexOf(refNode);
+    if (idx >= 0) {
+      this.children.splice(idx, 0, newNode);
+    } else {
+      this.children.push(newNode);
+    }
+    return newNode;
   }
 
   addEventListener(event, fn) {
@@ -81,10 +99,10 @@ function createFakeDocument() {
   return {
     documentElement: new FakeElement("html"),
     createElement(tag) {
-      return new FakeElement(tag);
+      return new FakeElement(tag, false);
     },
     createElementNS(_ns, tag) {
-      return new FakeElement(tag);
+      return new FakeElement(tag, true);
     }
   };
 }
@@ -353,4 +371,211 @@ test("renderToolbarBookmarks packs subsequent folders under shorter upper folder
   assert.equal(columns[1].children.length, 2);
   assert.equal(columns[1].children[0].children[0].textContent, "Short Folder 2");
   assert.equal(columns[1].children[1].children[0].textContent, "Packed Under Short Folder 2");
+});
+
+test("renderToolbarBookmarks preserves expanded sub-directories and scroll position on bookmark/directory changes", () => {
+  const doc = createFakeDocument();
+  doc.documentElement.scrollTop = 0;
+  doc.documentElement.scrollLeft = 0;
+  let lastWindowScroll = null;
+  doc.defaultView = {
+    scrollX: 0,
+    scrollY: 0,
+    scrollTo(x, y) {
+      lastWindowScroll = [x, y];
+      this.scrollX = x;
+      this.scrollY = y;
+    }
+  };
+
+  const container = doc.createElement("div");
+  container.scrollTop = 0;
+  container.scrollLeft = 0;
+
+  const initialToolbarData = [
+    {
+      id: "f1",
+      type: "folder",
+      title: "Work",
+      children: [
+        {
+          id: "sub-open",
+          type: "folder",
+          title: "Projects",
+          children: [
+            { id: "b1", type: "bookmark", title: "Repo", url: "https://github.com/example/repo" },
+            {
+              id: "sub-nested-open",
+              type: "folder",
+              title: "Deep Docs",
+              children: [
+                { id: "b2", type: "bookmark", title: "Spec", url: "https://example.com/spec" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "sub-closed",
+          type: "folder",
+          title: "Archive",
+          children: [
+            { id: "b3", type: "bookmark", title: "Old", url: "https://example.com/old" }
+          ]
+        }
+      ]
+    }
+  ];
+
+  renderToolbarBookmarks(initialToolbarData, container, doc);
+
+  // User expands "Projects" and nested "Deep Docs", leaves "Archive" collapsed, and scrolls down
+  const allDetailsBefore = container.querySelectorAll((el) => el.tagName === "details");
+  assert.equal(allDetailsBefore.length, 3);
+  const projectsDetails = allDetailsBefore.find((d) => d.getAttribute("data-folder-id") === "id:sub-open");
+  const deepDocsDetails = allDetailsBefore.find((d) => d.getAttribute("data-folder-id") === "id:sub-nested-open");
+  const archiveDetails = allDetailsBefore.find((d) => d.getAttribute("data-folder-id") === "id:sub-closed");
+
+  projectsDetails.open = true;
+  if (projectsDetails.listeners.toggle) projectsDetails.listeners.toggle();
+  deepDocsDetails.open = true;
+  if (deepDocsDetails.listeners.toggle) deepDocsDetails.listeners.toggle();
+
+  doc.documentElement.scrollTop = 340;
+  doc.defaultView.scrollY = 340;
+  container.scrollTop = 180;
+
+  // Simulate a bookmark/directory change triggering a re-render
+  const updatedToolbarData = [
+    {
+      id: "f1",
+      type: "folder",
+      title: "Work",
+      children: [
+        {
+          id: "sub-open",
+          type: "folder",
+          title: "Projects (Renamed)",
+          children: [
+            { id: "b1", type: "bookmark", title: "Repo", url: "https://github.com/example/repo" },
+            { id: "b-new", type: "bookmark", title: "New Task", url: "https://example.com/task" },
+            {
+              id: "sub-nested-open",
+              type: "folder",
+              title: "Deep Docs",
+              children: [
+                { id: "b2", type: "bookmark", title: "Spec", url: "https://example.com/spec" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "sub-closed",
+          type: "folder",
+          title: "Archive",
+          children: [
+            { id: "b3", type: "bookmark", title: "Old", url: "https://example.com/old" }
+          ]
+        }
+      ]
+    }
+  ];
+
+  // Simulate browser resetting scrollTop when container is cleared during re-render
+  const origSetText = Object.getOwnPropertyDescriptor(FakeElement.prototype, "textContent").set;
+  Object.defineProperty(container, "textContent", {
+    set(v) {
+      origSetText.call(this, v);
+      if (v === "") {
+        doc.documentElement.scrollTop = 0;
+        container.scrollTop = 0;
+      }
+    },
+    get() {
+      return this._textContent;
+    }
+  });
+
+  renderToolbarBookmarks(updatedToolbarData, container, doc);
+
+  const allDetailsAfter = container.querySelectorAll((el) => el.tagName === "details");
+  assert.equal(allDetailsAfter.length, 3);
+  const projectsAfter = allDetailsAfter.find((d) => d.getAttribute("data-folder-id") === "id:sub-open");
+  const deepDocsAfter = allDetailsAfter.find((d) => d.getAttribute("data-folder-id") === "id:sub-nested-open");
+  const archiveAfter = allDetailsAfter.find((d) => d.getAttribute("data-folder-id") === "id:sub-closed");
+
+  assert.equal(projectsAfter.open, true);
+  assert.equal(projectsAfter.getAttribute("open"), "");
+  assert.equal(deepDocsAfter.open, true);
+  assert.equal(deepDocsAfter.getAttribute("open"), "");
+  assert.equal(archiveAfter.open, undefined);
+  assert.equal(archiveAfter.getAttribute("open"), undefined);
+
+  assert.equal(doc.documentElement.scrollTop, 340);
+  assert.equal(container.scrollTop, 180);
+  assert.deepEqual(lastWindowScroll, [0, 340]);
+});
+
+test("updateRenderedFavicons updates bookmark icons in-place without resetting expanded folders or DOM nodes", () => {
+  const doc = createFakeDocument();
+  const container = doc.createElement("div");
+
+  const toolbarData = [
+    {
+      id: "f1",
+      type: "folder",
+      title: "Reading",
+      children: [
+        {
+          id: "sub1",
+          type: "folder",
+          title: "Blogs",
+          children: [
+            { id: "b1", type: "bookmark", title: "Site A", url: "https://site-a.example/post" }
+          ]
+        }
+      ]
+    }
+  ];
+
+  renderToolbarBookmarks(toolbarData, container, doc);
+
+  const detailsBefore = container.querySelectorAll((el) => el.tagName === "details")[0];
+  detailsBefore.open = true;
+
+  const linksBefore = container.querySelectorAll((el) => el.className === "bookmark-link");
+  assert.equal(linksBefore.length, 1);
+  // Initially no cached favicon -> only fallback SVG + title span
+  assert.equal(
+    linksBefore[0].querySelectorAll((el) => el.className === "bookmark-favicon").length,
+    0
+  );
+
+  const newFaviconMap = {
+    "https://site-a.example": "data:image/png;base64,FAVICON_A"
+  };
+
+  // Call repeatedly with empty map first, then with favicon, then again — never duplicate fallback SVGs or imgs
+  updateRenderedFavicons(container, doc, {});
+  updateRenderedFavicons(container, doc, {});
+  assert.equal(
+    linksBefore[0].querySelectorAll((el) => el.getAttribute("class") === "bookmark-favicon-fallback").length,
+    1
+  );
+
+  updateRenderedFavicons(container, doc, newFaviconMap);
+  updateRenderedFavicons(container, doc, newFaviconMap);
+
+  const detailsAfter = container.querySelectorAll((el) => el.tagName === "details")[0];
+  // Exact same DOM node & open state preserved
+  assert.equal(detailsAfter, detailsBefore);
+  assert.equal(detailsAfter.open, true);
+
+  const imgs = linksBefore[0].querySelectorAll((el) => el.className === "bookmark-favicon");
+  assert.equal(imgs.length, 1);
+  assert.equal(imgs[0].src, "data:image/png;base64,FAVICON_A");
+  const fallbacks = linksBefore[0].querySelectorAll(
+    (el) => el.getAttribute("class") === "bookmark-favicon-fallback"
+  );
+  assert.equal(fallbacks.length, 1);
+  assert.equal(fallbacks[0].style.props.display, "none");
 });
