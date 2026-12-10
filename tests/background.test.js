@@ -109,15 +109,53 @@ test("createFaviconStore serializes concurrent writes, indexes canonical hosts, 
 
   assert.deepEqual(storageLocal.state[STORAGE_KEY], {
     "https://one.example": "data:image/png;base64,ONE",
-    "https://one.example/page": "data:image/png;base64,ONE",
     "host:one.example": "data:image/png;base64,ONE",
     "https://www.two.example": "data:image/png;base64,TWO",
-    "https://www.two.example/page": "data:image/png;base64,TWO",
     "host:two.example": "data:image/png;base64,TWO",
     "https://three.example": "data:image/png;base64,THREE",
-    "https://three.example/page": "data:image/png;base64,THREE",
     "host:three.example": "data:image/png;base64,THREE"
   });
+});
+
+test("createFaviconStore evicts oldest entries when maxEntries or maxBytes is exceeded and skips oversized favicons", async () => {
+  const storageLocal = createMockStorage();
+  const store = createFaviconStore(storageLocal, { maxEntries: 4, maxBytes: 180 });
+
+  const hugeFavicon = "data:image/png;base64," + "A".repeat(300 * 1024);
+  await store.enqueueSaveEntries([
+    {
+      url: "https://huge.example/page",
+      origin: "https://huge.example",
+      canonicalHost: "huge.example",
+      faviconUrl: hugeFavicon
+    },
+    {
+      url: "https://first.example/page",
+      origin: "https://first.example",
+      canonicalHost: "first.example",
+      faviconUrl: "data:image/png;base64,FIRST"
+    },
+    {
+      url: "https://second.example/page",
+      origin: "https://second.example",
+      canonicalHost: "second.example",
+      faviconUrl: "data:image/png;base64,SECOND"
+    },
+    {
+      url: "https://third.example/page",
+      origin: "https://third.example",
+      canonicalHost: "third.example",
+      faviconUrl: "data:image/png;base64,THIRD"
+    }
+  ]);
+
+  const saved = storageLocal.state[STORAGE_KEY];
+  assert.equal(saved["https://huge.example"], undefined);
+  assert.equal(saved["https://first.example"], undefined);
+  assert.equal(saved["host:first.example"], undefined);
+  assert.ok(Object.keys(saved).length <= 4);
+  assert.equal(saved["https://third.example"], "data:image/png;base64,THIRD");
+  assert.equal(saved["host:third.example"], "data:image/png;base64,THIRD");
 });
 
 test("seedFaviconsFromTopSites queries Firefox topSites with includeFavicon and caches results", async () => {
@@ -146,10 +184,8 @@ test("seedFaviconsFromTopSites queries Firefox topSites with includeFavicon and 
   });
   assert.deepEqual(storageLocal.state[STORAGE_KEY], {
     "https://mozilla.org": "data:image/png;base64,MOZ",
-    "https://mozilla.org/en-US/": "data:image/png;base64,MOZ",
     "host:mozilla.org": "data:image/png;base64,MOZ",
     "https://github.com": "data:image/png;base64,GH",
-    "https://github.com/reasir": "data:image/png;base64,GH",
     "host:github.com": "data:image/png;base64,GH"
   });
 });
@@ -175,10 +211,8 @@ test("seedFaviconsFromOpenTabs batches all open tabs into a single storage write
   assert.equal(storageLocal.setCalls, 1);
   assert.deepEqual(storageLocal.state[STORAGE_KEY], {
     "https://a.example": "data:image/png;base64,A1",
-    "https://a.example/1": "data:image/png;base64,A1",
     "host:a.example": "data:image/png;base64,A1",
     "https://b.example": "data:image/png;base64,B2",
-    "https://b.example/2": "data:image/png;base64,B2",
     "host:b.example": "data:image/png;base64,B2"
   });
 });

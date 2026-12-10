@@ -3,6 +3,9 @@
 (function () {
   const STORAGE_KEY = "cachedFavicons";
   const TOP_SITES_LIMIT = 100;
+  const MAX_CACHE_ENTRIES = 1000;
+  const MAX_CACHE_BYTES = 3 * 1024 * 1024;
+  const MAX_FAVICON_LENGTH = 256 * 1024;
 
   function getOrigin(url) {
     if (!url || typeof url !== "string") return null;
@@ -32,6 +35,7 @@
 
   function isCacheableFaviconUrl(faviconUrl) {
     if (!faviconUrl || typeof faviconUrl !== "string") return false;
+    if (faviconUrl.length > MAX_FAVICON_LENGTH) return false;
     return /^data:image\//i.test(faviconUrl);
   }
 
@@ -50,7 +54,23 @@
     return entries;
   }
 
-  function createFaviconStore(storageLocal) {
+  function estimateMapBytes(map) {
+    let total = 0;
+    for (const [key, value] of Object.entries(map)) {
+      total += key.length + (typeof value === "string" ? value.length : 0);
+    }
+    return total;
+  }
+
+  function createFaviconStore(storageLocal, options = {}) {
+    const maxEntries =
+      typeof options.maxEntries === "number" && options.maxEntries > 0
+        ? options.maxEntries
+        : MAX_CACHE_ENTRIES;
+    const maxBytes =
+      typeof options.maxBytes === "number" && options.maxBytes > 0
+        ? options.maxBytes
+        : MAX_CACHE_BYTES;
     let writeQueue = Promise.resolve();
 
     function enqueueSaveEntries(entries) {
@@ -71,26 +91,41 @@
             }
           }
 
+          const touchKey = (key, value) => {
+            if (!key) return;
+            const prev = map[key];
+            if (prev === value) return;
+            if (prev !== undefined) {
+              delete map[key];
+            }
+            map[key] = value;
+            updated = true;
+          };
+
           for (const entry of entries) {
             if (!entry || !entry.origin || !isCacheableFaviconUrl(entry.faviconUrl)) {
               continue;
             }
-            if (map[entry.origin] !== entry.faviconUrl) {
-              map[entry.origin] = entry.faviconUrl;
-              updated = true;
-            }
-            if (entry.url && map[entry.url] !== entry.faviconUrl) {
-              map[entry.url] = entry.faviconUrl;
-              updated = true;
-            }
+            touchKey(entry.origin, entry.faviconUrl);
             const canonicalHost = entry.canonicalHost || getCanonicalHost(entry.url || entry.origin);
             if (canonicalHost) {
-              const hostKey = `host:${canonicalHost}`;
-              if (map[hostKey] !== entry.faviconUrl) {
-                map[hostKey] = entry.faviconUrl;
-                updated = true;
-              }
+              touchKey(`host:${canonicalHost}`, entry.faviconUrl);
             }
+          }
+
+          // Evict oldest keys first if cache exceeds entry or byte caps
+          const keys = Object.keys(map);
+          let totalBytes = estimateMapBytes(map);
+          let evictIndex = 0;
+          while (
+            evictIndex < keys.length &&
+            (keys.length - evictIndex > maxEntries || totalBytes > maxBytes)
+          ) {
+            const oldestKey = keys[evictIndex++];
+            const val = map[oldestKey];
+            totalBytes -= oldestKey.length + (typeof val === "string" ? val.length : 0);
+            delete map[oldestKey];
+            updated = true;
           }
 
           if (updated) {
@@ -285,6 +320,9 @@
     module.exports = {
       STORAGE_KEY,
       TOP_SITES_LIMIT,
+      MAX_CACHE_ENTRIES,
+      MAX_CACHE_BYTES,
+      MAX_FAVICON_LENGTH,
       getOrigin,
       getCanonicalHost,
       isCacheableFaviconUrl,

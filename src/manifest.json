@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bookmark Toolbar 2 New Tab",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Displays Bookmarks Toolbar folders and links on the New Tab page in a responsive grid adapted to your Firefox theme.",
   "icons": {
     "48": "icons/icon.svg",
