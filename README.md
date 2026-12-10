@@ -40,7 +40,7 @@ Data collection is explicitly declared as `none` in [`src/manifest.json`](./src/
 ## Installation
 
 ### Requirements
-- Firefox **109.0** or newer
+- Firefox **113.0** or newer
 - [Node.js](https://nodejs.org/) (v18+ recommended, for building from source)
 
 ### Build from Source
