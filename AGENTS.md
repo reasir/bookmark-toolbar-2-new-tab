@@ -58,8 +58,8 @@ This document captures the user's requirements, design decisions, and constraint
 
 - **Strict Zero-Network Policy**:
   - The extension **must not make any external network requests** (no third-party favicon services like Google S2, and no background/newtab `fetch` or `<img src="https://...">` network calls to websites).
-- **Firefox Native Tab Favicons**:
-  - Use [src/background.js](./src/background.js) (`tabs.onUpdated` and `tabs.query`) to capture Firefox's in-memory `tab.favIconUrl` (`data:` URI) when pages are visited and persist them in `browser.storage.local` (`cachedFavicons`).
+- **Firefox Native Favicons**:
+  - Use [src/background.js](./src/background.js) (`topSites.get({ includeFavicon: true })`, `tabs.query`, and `tabs.onUpdated`) to seed favicons from Firefox's local Places cache and open tabs on install/startup, capture Firefox's in-memory `tab.favIconUrl` (`data:` URI) when pages are visited, and persist them via serialized writes in `browser.storage.local` (`cachedFavicons`).
   - [src/newtab/newtab.js](./src/newtab/newtab.js) reads the cached favicons from `browser.storage.local` and listens to `browser.storage.onChanged` to update icons live as pages load.
 - **Default Icon for Missing / Unvisited Favicons**:
   - When a bookmark has no cached favicon (or fails to render), display Firefox's default symbolic globe icon (`defaultFavicon.svg`) tinted with the active theme's icon color (`--nt-icon-fill`).

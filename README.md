@@ -23,7 +23,7 @@ A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces 
 
 ### Privacy & Favicons
 - **Strict Zero-Network Policy**: Makes **zero** external network requests — no telemetry, no analytics, no third-party favicon APIs, and no background fetches.
-- **Native Firefox Tab Favicon Caching**: Captures Firefox's in-memory `tab.favIconUrl` data URIs locally in `browser.storage.local` as you browse, updating New Tab icons live and falling back to Firefox's symbolic globe icon (`defaultFavicon.svg`) for unvisited sites.
+- **Native Firefox Favicon Caching**: Seeds favicons on install/startup from Firefox's local `topSites` cache (`includeFavicon: true`) and currently open tabs, and continues capturing Firefox's in-memory `tab.favIconUrl` data URIs locally in `browser.storage.local` as you browse, updating New Tab icons live and falling back to Firefox's symbolic globe icon (`defaultFavicon.svg`) for unvisited sites.
 
 ## Permissions
 
@@ -32,6 +32,7 @@ A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces 
 | `bookmarks` | Read-only access to your Bookmarks Toolbar hierarchy and live bookmark change events. |
 | `theme` | Read your active Firefox theme colors and react to theme updates. |
 | `tabs` | Read Firefox's already-loaded `tab.favIconUrl` for open/visited tabs so favicons can be displayed without network requests. |
+| `topSites` | Seed favicons on fresh install/startup from Firefox's local Places favicon cache (`topSites.get({ includeFavicon: true })`) without network requests. |
 | `storage` | Cache captured tab favicons locally in `browser.storage.local`. |
 
 Data collection is explicitly declared as `none` in [`src/manifest.json`](./src/manifest.json).
