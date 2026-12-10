@@ -158,10 +158,13 @@ test("detectThemeRadii auto-detects custom GNOME theme radii/icons or uses Firef
   assert.notEqual(GNOME_FOLDER_ICON_MASK, FIREFOX_FOLDER_ICON_MASK);
 });
 
-test("getFaviconUrl resolves cached Firefox favicons by exact URL or origin without network requests", () => {
+test("getFaviconUrl resolves cached Firefox favicons by exact URL, origin, or canonical host without network requests", () => {
   const mockCache = {
     "https://developer.mozilla.org": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-    "https://github.com/specific": "data:image/svg+xml;utf8,<svg/>"
+    "https://github.com/specific": "data:image/svg+xml;utf8,<svg/>",
+    "https://www.linux.org.ru": "data:image/x-icon;base64,LOR",
+    "host:linux.org.ru": "data:image/x-icon;base64,LOR",
+    "https://external.example": "https://external.example/favicon.ico"
   };
 
   assert.equal(
@@ -172,6 +175,24 @@ test("getFaviconUrl resolves cached Firefox favicons by exact URL or origin with
     getFaviconUrl("https://github.com/specific", mockCache),
     mockCache["https://github.com/specific"]
   );
+  assert.equal(
+    getFaviconUrl("https://www.linux.org.ru", mockCache),
+    mockCache["https://www.linux.org.ru"]
+  );
+  assert.equal(
+    getFaviconUrl("https://www.linux.org.ru/", mockCache),
+    mockCache["https://www.linux.org.ru"]
+  );
+  assert.equal(
+    getFaviconUrl("https://linux.org.ru", mockCache),
+    mockCache["host:linux.org.ru"]
+  );
+  assert.equal(
+    getFaviconUrl("http://www.linux.org.ru/news/", mockCache),
+    mockCache["host:linux.org.ru"]
+  );
+  // Reject non-data: URLs to uphold the zero-network policy
+  assert.equal(getFaviconUrl("https://external.example", mockCache), null);
   assert.equal(getFaviconUrl("https://unvisited.example.com", mockCache), null);
   assert.equal(getFaviconUrl("about:config", mockCache), null);
 });

@@ -38,13 +38,14 @@ function createMockStorage(initial = {}, { delayMs = 0 } = {}) {
   };
 }
 
-test("extractFaviconEntries filters invalid URLs and chrome:// icons", () => {
+test("extractFaviconEntries filters invalid URLs, chrome:// icons, and non-data URLs", () => {
   const entries = extractFaviconEntries(
     [
-      { url: "https://example.com/a", favicon: "data:image/png;base64,AAA" },
+      { url: "https://www.linux.org.ru/", favicon: "data:image/x-icon;base64,AAA" },
       { url: "http://local.test/b", favicon: "data:image/svg+xml;base64,BBB" },
       { url: "about:debugging", favicon: "data:image/png;base64,CCC" },
       { url: "https://chrome-icon.test", favicon: "chrome://branding/content/icon.png" },
+      { url: "https://www.linux.org.ru/", favicon: "https://www.linux.org.ru/favicon.ico" },
       { url: "https://missing-icon.test", favicon: null },
       null
     ],
@@ -54,20 +55,29 @@ test("extractFaviconEntries filters invalid URLs and chrome:// icons", () => {
 
   assert.deepEqual(entries, [
     {
-      url: "https://example.com/a",
-      origin: "https://example.com",
-      faviconUrl: "data:image/png;base64,AAA"
+      url: "https://www.linux.org.ru/",
+      origin: "https://www.linux.org.ru",
+      canonicalHost: "linux.org.ru",
+      faviconUrl: "data:image/x-icon;base64,AAA"
     },
     {
       url: "http://local.test/b",
       origin: "http://local.test",
+      canonicalHost: "local.test",
       faviconUrl: "data:image/svg+xml;base64,BBB"
     }
   ]);
 });
 
-test("createFaviconStore serializes concurrent writes without losing entries", async () => {
-  const storageLocal = createMockStorage({}, { delayMs: 5 });
+test("createFaviconStore serializes concurrent writes, indexes canonical hosts, and prunes non-data URLs", async () => {
+  const storageLocal = createMockStorage(
+    {
+      [STORAGE_KEY]: {
+        "https://stale.example": "https://stale.example/favicon.ico"
+      }
+    },
+    { delayMs: 5 }
+  );
   const store = createFaviconStore(storageLocal);
 
   await Promise.all([
@@ -75,13 +85,15 @@ test("createFaviconStore serializes concurrent writes without losing entries", a
       {
         url: "https://one.example/page",
         origin: "https://one.example",
+        canonicalHost: "one.example",
         faviconUrl: "data:image/png;base64,ONE"
       }
     ]),
     store.enqueueSaveEntries([
       {
-        url: "https://two.example/page",
-        origin: "https://two.example",
+        url: "https://www.two.example/page",
+        origin: "https://www.two.example",
+        canonicalHost: "two.example",
         faviconUrl: "data:image/png;base64,TWO"
       }
     ]),
@@ -89,6 +101,7 @@ test("createFaviconStore serializes concurrent writes without losing entries", a
       {
         url: "https://three.example/page",
         origin: "https://three.example",
+        canonicalHost: "three.example",
         faviconUrl: "data:image/png;base64,THREE"
       }
     ])
@@ -97,10 +110,13 @@ test("createFaviconStore serializes concurrent writes without losing entries", a
   assert.deepEqual(storageLocal.state[STORAGE_KEY], {
     "https://one.example": "data:image/png;base64,ONE",
     "https://one.example/page": "data:image/png;base64,ONE",
-    "https://two.example": "data:image/png;base64,TWO",
-    "https://two.example/page": "data:image/png;base64,TWO",
+    "host:one.example": "data:image/png;base64,ONE",
+    "https://www.two.example": "data:image/png;base64,TWO",
+    "https://www.two.example/page": "data:image/png;base64,TWO",
+    "host:two.example": "data:image/png;base64,TWO",
     "https://three.example": "data:image/png;base64,THREE",
-    "https://three.example/page": "data:image/png;base64,THREE"
+    "https://three.example/page": "data:image/png;base64,THREE",
+    "host:three.example": "data:image/png;base64,THREE"
   });
 });
 
@@ -131,8 +147,10 @@ test("seedFaviconsFromTopSites queries Firefox topSites with includeFavicon and 
   assert.deepEqual(storageLocal.state[STORAGE_KEY], {
     "https://mozilla.org": "data:image/png;base64,MOZ",
     "https://mozilla.org/en-US/": "data:image/png;base64,MOZ",
+    "host:mozilla.org": "data:image/png;base64,MOZ",
     "https://github.com": "data:image/png;base64,GH",
-    "https://github.com/reasir": "data:image/png;base64,GH"
+    "https://github.com/reasir": "data:image/png;base64,GH",
+    "host:github.com": "data:image/png;base64,GH"
   });
 });
 
@@ -158,16 +176,33 @@ test("seedFaviconsFromOpenTabs batches all open tabs into a single storage write
   assert.deepEqual(storageLocal.state[STORAGE_KEY], {
     "https://a.example": "data:image/png;base64,A1",
     "https://a.example/1": "data:image/png;base64,A1",
+    "host:a.example": "data:image/png;base64,A1",
     "https://b.example": "data:image/png;base64,B2",
-    "https://b.example/2": "data:image/png;base64,B2"
+    "https://b.example/2": "data:image/png;base64,B2",
+    "host:b.example": "data:image/png;base64,B2"
   });
 });
 
-test("initBackground seeds from both topSites and open tabs and wires listeners", async () => {
+test("initBackground retries delayed favicon capture after complete and handles syncFavicons", async () => {
   const storageLocal = createMockStorage({}, { delayMs: 2 });
   let onUpdatedListener = null;
   let onInstalledListener = null;
+  let onActivatedListener = null;
+  let onMessageListener = null;
   let topSitesCalls = 0;
+
+  const tabsById = {
+    42: {
+      id: 42,
+      url: "https://www.linux.org.ru/",
+      favIconUrl: "data:image/x-icon;base64,LOR"
+    },
+    77: {
+      id: 77,
+      url: "https://activated.example/",
+      favIconUrl: "data:image/png;base64,ACT"
+    }
+  };
 
   const extApi = {
     storage: { local: storageLocal },
@@ -185,10 +220,21 @@ test("initBackground seeds from both topSites and open tabs and wires listeners"
           { url: "https://tab.example/home", favIconUrl: "data:image/png;base64,TAB" }
         ];
       },
+      async get(tabId) {
+        return tabsById[tabId];
+      },
       onUpdated: {
         addListener(fn) {
           onUpdatedListener = fn;
         }
+      },
+      onActivated: {
+        addListener(fn) {
+          onActivatedListener = fn;
+        }
+      },
+      onRemoved: {
+        addListener() {}
       }
     },
     runtime: {
@@ -199,25 +245,52 @@ test("initBackground seeds from both topSites and open tabs and wires listeners"
       },
       onStartup: {
         addListener() {}
+      },
+      onMessage: {
+        addListener(fn) {
+          onMessageListener = fn;
+        }
       }
     }
   };
 
-  const controller = initBackground(extApi);
+  const controller = initBackground(extApi, { delayedCaptureMs: 10 });
   await controller.seedAll();
 
   assert.equal(storageLocal.state[STORAGE_KEY]["https://top.example"], "data:image/png;base64,TOP");
   assert.equal(storageLocal.state[STORAGE_KEY]["https://tab.example"], "data:image/png;base64,TAB");
-  assert.equal(typeof onUpdatedListener, "function");
-  assert.equal(typeof onInstalledListener, "function");
 
+  // Simulate status=complete arriving while favIconUrl is still an external https:// URL
   onUpdatedListener(
-    1,
-    { favIconUrl: "data:image/png;base64,LIVE" },
-    { url: "https://live.example/page", favIconUrl: "data:image/png;base64,LIVE" }
+    42,
+    { status: "complete" },
+    { url: "https://www.linux.org.ru/", favIconUrl: "https://www.linux.org.ru/favicon.ico" }
   );
+
+  // Wait for delayed tabs.get(42) retry to capture the settled data:image URI
+  await new Promise((resolve) => setTimeout(resolve, 35));
   await controller.store.enqueueSaveEntries([]);
-  assert.equal(storageLocal.state[STORAGE_KEY]["https://live.example"], "data:image/png;base64,LIVE");
+  assert.equal(
+    storageLocal.state[STORAGE_KEY]["https://www.linux.org.ru"],
+    "data:image/x-icon;base64,LOR"
+  );
+  assert.equal(
+    storageLocal.state[STORAGE_KEY]["host:linux.org.ru"],
+    "data:image/x-icon;base64,LOR"
+  );
+
+  // Tab activation captures favicon too
+  await onActivatedListener({ tabId: 77 });
+  await controller.store.enqueueSaveEntries([]);
+  assert.equal(
+    storageLocal.state[STORAGE_KEY]["https://activated.example"],
+    "data:image/png;base64,ACT"
+  );
+
+  // syncFavicons message triggers seedAll
+  const callsBeforeSync = topSitesCalls;
+  await onMessageListener({ type: "syncFavicons" });
+  assert.ok(topSitesCalls > callsBeforeSync);
 
   const callsBeforeInstall = topSitesCalls;
   onInstalledListener();

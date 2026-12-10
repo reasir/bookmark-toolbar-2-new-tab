@@ -327,17 +327,36 @@
   const STORAGE_FAVICONS_KEY = "cachedFavicons";
   let cachedFaviconsMap = {};
 
+  function isValidCachedFavicon(value) {
+    return typeof value === "string" && /^data:image\//i.test(value);
+  }
+
   /**
-   * Look up a locally cached Firefox favicon (from `browser.tabs` -> `storage.local`)
+   * Look up a locally cached Firefox favicon (from `browser.tabs` / `topSites` -> `storage.local`)
    * for a bookmark URL without making any network requests.
    */
   function getFaviconUrl(url, faviconMap = cachedFaviconsMap) {
     if (!url || typeof url !== "string" || !faviconMap) return null;
-    if (faviconMap[url]) return faviconMap[url];
+    if (isValidCachedFavicon(faviconMap[url])) return faviconMap[url];
     try {
       const parsed = new URL(url);
-      if (faviconMap[parsed.origin]) {
-        return faviconMap[parsed.origin];
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return null;
+      }
+      const canonicalHost = parsed.host.toLowerCase().replace(/^www\./, "");
+      const candidates = [
+        parsed.href,
+        parsed.origin,
+        `host:${canonicalHost}`,
+        `https://${canonicalHost}`,
+        `https://www.${canonicalHost}`,
+        `http://${canonicalHost}`,
+        `http://www.${canonicalHost}`
+      ];
+      for (const key of candidates) {
+        if (isValidCachedFavicon(faviconMap[key])) {
+          return faviconMap[key];
+        }
       }
     } catch (_) {
       // ignore invalid URL
@@ -403,8 +422,8 @@
   }
 
   /**
-   * Create a bookmark link DOM element with direct site favicon (<origin>/favicon.ico)
-   * and automatic fallback to the theme-colored default globe SVG when missing.
+   * Create a bookmark link DOM element using a locally cached Firefox favicon (`data:image/...`)
+   * with automatic fallback to the theme-colored default globe SVG when missing.
    */
   function createBookmarkLinkElement(node, doc = document) {
     const link = doc.createElement("a");
@@ -826,6 +845,15 @@
     };
 
     await loadAndRender();
+
+    // Ask the background event page to sync open tabs and Places topSites favicons
+    if (extApi && extApi.runtime && typeof extApi.runtime.sendMessage === "function") {
+      try {
+        Promise.resolve(extApi.runtime.sendMessage({ type: "syncFavicons" })).catch(() => {});
+      } catch (_) {
+        // ignore messaging errors
+      }
+    }
 
     if (
       extApi &&
