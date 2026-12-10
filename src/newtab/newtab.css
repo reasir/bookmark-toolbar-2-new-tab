@@ -337,6 +337,33 @@ body {
   border-radius: var(--nt-card-radius);
 }
 
+/* Toast notification for browser-restricted internal URLs */
+.nt-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%) translateY(8px);
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border-radius: var(--nt-card-radius);
+  background-color: var(--nt-bg);
+  background-image: linear-gradient(var(--nt-card-bg), var(--nt-card-bg));
+  color: var(--nt-text);
+  border: 1px solid var(--nt-card-border);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22), var(--nt-shadow);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 1000;
+}
+
+.nt-toast[data-visible="true"] {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 @media (max-width: 600px) {
   .app-container {
     padding: 12px;

@@ -14,6 +14,9 @@
       if (parsed.protocol === "http:" || parsed.protocol === "https:") {
         return parsed.origin;
       }
+      if (parsed.protocol === "moz-extension:" && parsed.host) {
+        return `moz-extension://${parsed.host.toLowerCase()}`;
+      }
     } catch (_) {
       // ignore
     }
@@ -36,7 +39,7 @@
   function isCacheableFaviconUrl(faviconUrl) {
     if (!faviconUrl || typeof faviconUrl !== "string") return false;
     if (faviconUrl.length > MAX_FAVICON_LENGTH) return false;
-    return /^data:image\//i.test(faviconUrl);
+    return /^data:image\//i.test(faviconUrl) || /^moz-extension:\/\/[^/\s]+\/.+/i.test(faviconUrl);
   }
 
   function extractFaviconEntries(items, urlKey, faviconKey) {

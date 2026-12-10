@@ -328,7 +328,10 @@
   let cachedFaviconsMap = {};
 
   function isValidCachedFavicon(value) {
-    return typeof value === "string" && /^data:image\//i.test(value);
+    return (
+      typeof value === "string" &&
+      (/^data:image\//i.test(value) || /^moz-extension:\/\/[^/\s]+\/.+/i.test(value))
+    );
   }
 
   /**
@@ -340,6 +343,16 @@
     if (isValidCachedFavicon(faviconMap[url])) return faviconMap[url];
     try {
       const parsed = new URL(url);
+      if (parsed.protocol === "moz-extension:" && parsed.host) {
+        const extOrigin = `moz-extension://${parsed.host.toLowerCase()}`;
+        const extCandidates = [parsed.href, extOrigin];
+        for (const key of extCandidates) {
+          if (isValidCachedFavicon(faviconMap[key])) {
+            return faviconMap[key];
+          }
+        }
+        return null;
+      }
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         return null;
       }
@@ -637,6 +650,180 @@
       }
     };
     visit(container);
+  }
+
+  /**
+   * Check whether a bookmark URL uses a non-web / internal scheme
+   * (such as `moz-extension:`, `about:`, `file:`, `view-source:`, etc.)
+   * where plain `<a href>` navigation from a New Tab extension page may be blocked by Firefox.
+   */
+  function isInternalBookmarkUrl(url) {
+    if (!url || typeof url !== "string") return false;
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.startsWith("#")) return false;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol !== "http:" && parsed.protocol !== "https:";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * Determine how a bookmark link should be opened based on mouse/keyboard modifiers.
+   * Returns "new-tab", "new-window", or "current-tab".
+   */
+  function getLinkOpenMode(event) {
+    if (!event) return "current-tab";
+    if (event.button === 1 || event.ctrlKey || event.metaKey) {
+      return "new-tab";
+    }
+    if (event.shiftKey) {
+      return "new-window";
+    }
+    return "current-tab";
+  }
+
+  /**
+   * Show a brief, unobtrusive toast notification at the bottom of the page.
+   */
+  function showToast(message, doc = document) {
+    if (!doc || !doc.body || !message) return null;
+    let toast =
+      typeof doc.getElementById === "function"
+        ? doc.getElementById("nt-toast")
+        : null;
+    if (!toast) {
+      toast = doc.createElement("div");
+      toast.id = "nt-toast";
+      toast.className = "nt-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      doc.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.setAttribute("data-visible", "true");
+    if (toast._hideTimer) {
+      clearTimeout(toast._hideTimer);
+    }
+    toast._hideTimer = setTimeout(() => {
+      toast.setAttribute("data-visible", "false");
+      toast._hideTimer = null;
+    }, 3200);
+    return toast;
+  }
+
+  async function copyUrlToClipboard(url, doc = document) {
+    try {
+      const nav =
+        (doc && doc.defaultView && doc.defaultView.navigator) ||
+        (typeof navigator !== "undefined" ? navigator : null);
+      if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
+        await nav.clipboard.writeText(url);
+        return true;
+      }
+    } catch (_) {
+      // ignore clipboard errors
+    }
+    return false;
+  }
+
+  /**
+   * Open an internal bookmark URL (e.g. `moz-extension://...`, `about:...`) via
+   * Firefox WebExtension tabs/windows APIs. If Firefox blocks the URL as a privileged
+   * internal page (such as `about:translations`, `about:config`, `about:addons`),
+   * copy the URL to the clipboard and notify the user.
+   */
+  async function openInternalBookmarkUrl(url, mode, extApi, doc = document) {
+    if (!url || !extApi) return { opened: false, copied: false };
+
+    try {
+      if (mode === "new-window" && extApi.windows && typeof extApi.windows.create === "function") {
+        await extApi.windows.create({ url });
+        return { opened: true, copied: false };
+      }
+
+      if (mode === "new-tab" && extApi.tabs && typeof extApi.tabs.create === "function") {
+        await extApi.tabs.create({ url, active: false });
+        return { opened: true, copied: false };
+      }
+
+      if (extApi.tabs && typeof extApi.tabs.update === "function") {
+        await extApi.tabs.update({ url });
+        return { opened: true, copied: false };
+      }
+
+      if (extApi.tabs && typeof extApi.tabs.create === "function") {
+        await extApi.tabs.create({ url });
+        return { opened: true, copied: false };
+      }
+    } catch (_) {
+      // Firefox blocks extensions from navigating to privileged internal URLs (e.g. about:config, about:translations)
+    }
+
+    const copied = await copyUrlToClipboard(url, doc);
+    if (copied) {
+      showToast(
+        `Firefox blocks extensions from opening "${url}". Link copied — paste it into the address bar.`,
+        doc
+      );
+    } else {
+      showToast(
+        `Firefox blocks extensions from opening "${url}". Right-click to copy and paste it into the address bar.`,
+        doc
+      );
+    }
+    return { opened: false, copied };
+  }
+
+  /**
+   * Attach delegated click and auxclick handlers to `container` so internal bookmark
+   * links (`moz-extension://`, `about:`, etc.) are routed through `browser.tabs`.
+   */
+  function attachInternalLinkHandlers(container, extApi, doc = document) {
+    if (!container || typeof container.addEventListener !== "function") return;
+    if (container._internalLinkHandlersAttached) return;
+    container._internalLinkHandlersAttached = true;
+
+    const findBookmarkLink = (target) => {
+      if (!target) return null;
+      if (typeof target.closest === "function") {
+        return target.closest("a.bookmark-link");
+      }
+      let el = target;
+      while (el) {
+        if (el.tagName && el.tagName.toLowerCase() === "a" && hasClass(el, "bookmark-link")) {
+          return el;
+        }
+        el = el.parentElement || el.parentNode || null;
+      }
+      return null;
+    };
+
+    const handleEvent = (event) => {
+      if (!event || event.defaultPrevented) return;
+      if (event.type === "click" && event.button !== undefined && event.button !== 0) {
+        return;
+      }
+      if (event.type === "auxclick" && event.button !== 1) {
+        return;
+      }
+      const link = findBookmarkLink(event.target);
+      if (!link) return;
+      const url =
+        (typeof link.getAttribute === "function" && link.getAttribute("data-bookmark-url")) ||
+        link.href;
+      if (!isInternalBookmarkUrl(url)) return;
+
+      if (typeof event.preventDefault === "function") {
+        event.preventDefault();
+      }
+      const mode = getLinkOpenMode(event);
+      openInternalBookmarkUrl(url, mode, extApi, doc);
+    };
+
+    container.addEventListener("click", handleEvent);
+    container.addEventListener("auxclick", handleEvent);
   }
 
   function createBookmarkLinkElement(node, doc = document) {
@@ -1143,6 +1330,8 @@
       renderToolbarBookmarks(children, container, document);
     };
 
+    attachInternalLinkHandlers(container, extApi, document);
+
     await loadAndRender();
 
     // Ask the background event page to sync open tabs and Places topSites favicons
@@ -1219,7 +1408,11 @@
       renderToolbarBookmarks,
       updateRenderedFavicons,
       fetchToolbarChildren,
-      createDebouncedLoader
+      createDebouncedLoader,
+      isInternalBookmarkUrl,
+      getLinkOpenMode,
+      openInternalBookmarkUrl,
+      attachInternalLinkHandlers
     };
   }
 })();

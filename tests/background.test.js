@@ -43,6 +43,14 @@ test("extractFaviconEntries filters invalid URLs, chrome:// icons, and non-data 
     [
       { url: "https://www.linux.org.ru/", favicon: "data:image/x-icon;base64,AAA" },
       { url: "http://local.test/b", favicon: "data:image/svg+xml;base64,BBB" },
+      {
+        url: "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c/validator/validator.html",
+        favicon: "data:image/png;base64,EXTDATA"
+      },
+      {
+        url: "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/page.html",
+        favicon: "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/icons/icon.svg"
+      },
       { url: "about:debugging", favicon: "data:image/png;base64,CCC" },
       { url: "https://chrome-icon.test", favicon: "chrome://branding/content/icon.png" },
       { url: "https://www.linux.org.ru/", favicon: "https://www.linux.org.ru/favicon.ico" },
@@ -65,6 +73,18 @@ test("extractFaviconEntries filters invalid URLs, chrome:// icons, and non-data 
       origin: "http://local.test",
       canonicalHost: "local.test",
       faviconUrl: "data:image/svg+xml;base64,BBB"
+    },
+    {
+      url: "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c/validator/validator.html",
+      origin: "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c",
+      canonicalHost: null,
+      faviconUrl: "data:image/png;base64,EXTDATA"
+    },
+    {
+      url: "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/page.html",
+      origin: "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      canonicalHost: null,
+      faviconUrl: "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/icons/icon.svg"
     }
   ]);
 });

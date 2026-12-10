@@ -16,7 +16,11 @@ const {
   fetchToolbarChildren,
   renderToolbarBookmarks,
   updateRenderedFavicons,
-  createDebouncedLoader
+  createDebouncedLoader,
+  isInternalBookmarkUrl,
+  getLinkOpenMode,
+  openInternalBookmarkUrl,
+  attachInternalLinkHandlers
 } = require("../src/newtab/newtab.js");
 
 class FakeElement {
@@ -214,6 +218,24 @@ test("getFaviconUrl resolves cached Firefox favicons by exact URL, origin, or ca
   assert.equal(getFaviconUrl("https://external.example", mockCache), null);
   assert.equal(getFaviconUrl("https://unvisited.example.com", mockCache), null);
   assert.equal(getFaviconUrl("about:config", mockCache), null);
+
+  // Support moz-extension:// favicons cached by extension origin (data: or moz-extension: icon URLs)
+  const extCache = {
+    "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c": "data:image/png;base64,EXT_ICON",
+    "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee":
+      "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/icons/icon.svg"
+  };
+  assert.equal(
+    getFaviconUrl(
+      "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c/validator/validator.html",
+      extCache
+    ),
+    "data:image/png;base64,EXT_ICON"
+  );
+  assert.equal(
+    getFaviconUrl("moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/page.html", extCache),
+    "moz-extension://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/icons/icon.svg"
+  );
 });
 
 test("partitionToolbarChildren separates root bookmark links and first-level folders", () => {
@@ -609,4 +631,154 @@ test("createDebouncedLoader coalesces rapid bursts and serializes overlapping as
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(runs, 3);
   assert.equal(maxConcurrent, 1);
+});
+
+test("isInternalBookmarkUrl distinguishes internal schemes from http/https links", () => {
+  assert.equal(isInternalBookmarkUrl("https://example.com"), false);
+  assert.equal(isInternalBookmarkUrl("http://localhost:8080"), false);
+  assert.equal(isInternalBookmarkUrl("#"), false);
+  assert.equal(isInternalBookmarkUrl(""), false);
+  assert.equal(
+    isInternalBookmarkUrl("moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c/validator/validator.html"),
+    true
+  );
+  assert.equal(isInternalBookmarkUrl("about:translations#src=detect"), true);
+  assert.equal(isInternalBookmarkUrl("file:///home/user/notes.html"), true);
+});
+
+test("openInternalBookmarkUrl opens via browser.tabs/windows and falls back to clipboard + toast when blocked", async () => {
+  const calls = [];
+  const extApi = {
+    tabs: {
+      async update(opts) {
+        calls.push(["tabs.update", opts]);
+        if (opts.url.startsWith("about:translations")) {
+          throw new Error("Illegal URL: about:translations#src=detect");
+        }
+      },
+      async create(opts) {
+        calls.push(["tabs.create", opts]);
+      }
+    },
+    windows: {
+      async create(opts) {
+        calls.push(["windows.create", opts]);
+      }
+    }
+  };
+
+  let copiedText = null;
+  const doc = createFakeDocument();
+  doc.body = doc.createElement("body");
+  doc.getElementById = (id) => doc.body.children.find((c) => c.id === id) || null;
+  doc.defaultView = {
+    navigator: {
+      clipboard: {
+        async writeText(text) {
+          copiedText = text;
+        }
+      }
+    }
+  };
+
+  const mozExtUrl = "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c/validator/validator.html";
+  const r1 = await openInternalBookmarkUrl(mozExtUrl, "current-tab", extApi, doc);
+  assert.deepEqual(r1, { opened: true, copied: false });
+  assert.deepEqual(calls[0], ["tabs.update", { url: mozExtUrl }]);
+
+  const r2 = await openInternalBookmarkUrl(mozExtUrl, "new-tab", extApi, doc);
+  assert.deepEqual(r2, { opened: true, copied: false });
+  assert.deepEqual(calls[1], ["tabs.create", { url: mozExtUrl, active: false }]);
+
+  const r3 = await openInternalBookmarkUrl(mozExtUrl, "new-window", extApi, doc);
+  assert.deepEqual(r3, { opened: true, copied: false });
+  assert.deepEqual(calls[2], ["windows.create", { url: mozExtUrl }]);
+
+  // Privileged about: URL rejected by Firefox -> copied to clipboard + toast shown
+  const aboutUrl = "about:translations#src=detect";
+  const r4 = await openInternalBookmarkUrl(aboutUrl, "current-tab", extApi, doc);
+  assert.deepEqual(r4, { opened: false, copied: true });
+  assert.equal(copiedText, aboutUrl);
+  const toast = doc.getElementById("nt-toast");
+  assert.ok(toast);
+  assert.equal(toast.getAttribute("data-visible"), "true");
+  assert.ok(toast.textContent.includes(aboutUrl));
+  if (toast._hideTimer) clearTimeout(toast._hideTimer);
+});
+
+test("attachInternalLinkHandlers intercepts internal links only and leaves web links untouched", async () => {
+  const doc = createFakeDocument();
+  doc.body = doc.createElement("body");
+  const container = doc.createElement("div");
+
+  const updatedUrls = [];
+  const createdTabs = [];
+  const extApi = {
+    tabs: {
+      async update(opts) {
+        updatedUrls.push(opts.url);
+      },
+      async create(opts) {
+        createdTabs.push(opts);
+      }
+    }
+  };
+
+  attachInternalLinkHandlers(container, extApi, doc);
+
+  const webLink = doc.createElement("a");
+  webLink.className = "bookmark-link";
+  webLink.href = "https://example.com";
+  webLink.setAttribute("data-bookmark-url", "https://example.com");
+
+  let webPrevented = false;
+  container.listeners.click({
+    type: "click",
+    button: 0,
+    target: webLink,
+    preventDefault() {
+      webPrevented = true;
+    }
+  });
+  assert.equal(webPrevented, false);
+  assert.equal(updatedUrls.length, 0);
+
+  const extLink = doc.createElement("a");
+  extLink.className = "bookmark-link";
+  const extUrl = "moz-extension://55c90a31-b490-4800-84a7-e9eaba35a32c/validator/validator.html";
+  extLink.href = extUrl;
+  extLink.setAttribute("data-bookmark-url", extUrl);
+  const titleSpan = doc.createElement("span");
+  titleSpan.parentElement = extLink;
+
+  // Left-click on nested span inside internal link -> tabs.update
+  let extPrevented = false;
+  container.listeners.click({
+    type: "click",
+    button: 0,
+    target: titleSpan,
+    preventDefault() {
+      extPrevented = true;
+    }
+  });
+  assert.equal(extPrevented, true);
+  assert.deepEqual(updatedUrls, [extUrl]);
+
+  // Middle-click (auxclick) on internal link -> tabs.create in background
+  let auxPrevented = false;
+  container.listeners.auxclick({
+    type: "auxclick",
+    button: 1,
+    target: extLink,
+    preventDefault() {
+      auxPrevented = true;
+    }
+  });
+  assert.equal(auxPrevented, true);
+  assert.deepEqual(createdTabs, [{ url: extUrl, active: false }]);
+
+  assert.equal(getLinkOpenMode({ button: 0 }), "current-tab");
+  assert.equal(getLinkOpenMode({ button: 1 }), "new-tab");
+  assert.equal(getLinkOpenMode({ button: 0, ctrlKey: true }), "new-tab");
+  assert.equal(getLinkOpenMode({ button: 0, shiftKey: true }), "new-window");
 });
