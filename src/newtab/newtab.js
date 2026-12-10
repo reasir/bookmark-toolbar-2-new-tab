@@ -1021,6 +1021,54 @@
     return [];
   }
 
+  const BOOKMARK_EVENT_DEBOUNCE_MS = 50;
+
+  /**
+   * Create a debounced, non-overlapping async scheduler for bookmark change events
+   * so bulk updates (e.g. imports or Firefox Sync batches) coalesce into a single render.
+   */
+  function createDebouncedLoader(fn, delayMs = BOOKMARK_EVENT_DEBOUNCE_MS) {
+    let timer = null;
+    let running = false;
+    let rerunRequested = false;
+
+    const execute = async () => {
+      if (running) {
+        rerunRequested = true;
+        return;
+      }
+      running = true;
+      try {
+        do {
+          rerunRequested = false;
+          await fn();
+        } while (rerunRequested);
+      } finally {
+        running = false;
+      }
+    };
+
+    const schedule = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        execute();
+      }, delayMs);
+    };
+
+    schedule.cancel = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      rerunRequested = false;
+    };
+
+    return schedule;
+  }
+
   /**
    * Initialize the New Tab page inside the browser environment.
    */
@@ -1121,6 +1169,7 @@
     }
 
     if (extApi && extApi.bookmarks) {
+      const scheduleLoadAndRender = createDebouncedLoader(loadAndRender);
       const events = ["onCreated", "onRemoved", "onChanged", "onMoved", "onChildrenReordered"];
       for (const eventName of events) {
         if (
@@ -1128,7 +1177,7 @@
           typeof extApi.bookmarks[eventName].addListener === "function"
         ) {
           extApi.bookmarks[eventName].addListener(() => {
-            loadAndRender();
+            scheduleLoadAndRender();
           });
         }
       }
@@ -1169,7 +1218,8 @@
       layoutMasonryColumns,
       renderToolbarBookmarks,
       updateRenderedFavicons,
-      fetchToolbarChildren
+      fetchToolbarChildren,
+      createDebouncedLoader
     };
   }
 })();

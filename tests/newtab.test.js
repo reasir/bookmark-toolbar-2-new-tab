@@ -15,7 +15,8 @@ const {
   partitionToolbarChildren,
   fetchToolbarChildren,
   renderToolbarBookmarks,
-  updateRenderedFavicons
+  updateRenderedFavicons,
+  createDebouncedLoader
 } = require("../src/newtab/newtab.js");
 
 class FakeElement {
@@ -578,4 +579,34 @@ test("updateRenderedFavicons updates bookmark icons in-place without resetting e
   );
   assert.equal(fallbacks.length, 1);
   assert.equal(fallbacks[0].style.props.display, "none");
+});
+
+test("createDebouncedLoader coalesces rapid bursts and serializes overlapping async runs", async () => {
+  let runs = 0;
+  let active = 0;
+  let maxConcurrent = 0;
+
+  const schedule = createDebouncedLoader(async () => {
+    runs += 1;
+    active += 1;
+    maxConcurrent = Math.max(maxConcurrent, active);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    active -= 1;
+  }, 15);
+
+  // Rapid burst of 5 events should coalesce into 1 run
+  for (let i = 0; i < 5; i++) {
+    schedule();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(runs, 1);
+  assert.equal(maxConcurrent, 1);
+
+  // Trigger another event while an async run is already in progress
+  schedule();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  schedule();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(runs, 3);
+  assert.equal(maxConcurrent, 1);
 });
