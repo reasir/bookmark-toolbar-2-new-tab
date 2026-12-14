@@ -19,15 +19,15 @@
   </defs>
 
 
-  <rect x="68" y="35" width="224" height="70" rx="35" fill="#F4F9FE" stroke="#333333"
+  <rect x="68" y="35" width="224" height="70" rx="35" fill="#F4F9FE" stroke="#555555"
     stroke-width="14" />
 
 
   <path d="M341 35 H369 V56 H390 V84 H369 V105 H341 V84 H320 V56 H341 Z" fill="#FFFFFF"
-    stroke="#333333" stroke-width="14" stroke-linejoin="round" />
+    stroke="#555555" stroke-width="14" stroke-linejoin="round" />
 
 
-  <rect x="64" y="118" width="416" height="290" rx="30" fill="#E3EEF8" stroke="#333333"
+  <rect x="64" y="118" width="416" height="290" rx="30" fill="#E3EEF8" stroke="#555555"
     stroke-width="14" />
 
 
@@ -105,22 +105,22 @@
 
   <path
     d="M40 316 C40 305 49 296 60 296 L104 296 C111 296 117 300 121 306 L127 314 L218 314 C228 314 236 322 236 332 L236 436 C236 447 227 456 216 456 L60 456 C49 456 40 447 40 436 Z"
-    fill="url(#folderBackGrad)" stroke="#333333" stroke-width="14" stroke-linejoin="round" />
+    fill="url(#folderBackGrad)" stroke="#555555" stroke-width="14" stroke-linejoin="round" />
 
 
   <path
     d="M148 342 C148 252 190 206 254 202 L254 176 C254 170 261 167 265 171 L316 216 C320 220 320 226 316 230 L265 275 C261 279 254 276 254 270 L254 244 C208 247 188 280 188 342 Z"
-    fill="url(#arrowGrad)" stroke="#333333" stroke-width="14" stroke-linejoin="round" />
+    fill="url(#arrowGrad)" stroke="#555555" stroke-width="14" stroke-linejoin="round" />
 
 
   <path
     d="M42 350 C42 340 50 332 60 332 L232 332 C242 332 250 340 248 350 L236 438 C234 448 226 456 216 456 L60 456 C50 456 42 448 42 438 Z"
-    fill="url(#folderFrontGrad)" stroke="#333333" stroke-width="14" stroke-linejoin="round" />
+    fill="url(#folderFrontGrad)" stroke="#555555" stroke-width="14" stroke-linejoin="round" />
 
 
   <path
     d="M64 332 C64 325 70 319 77 319 L129 319 C136 319 142 325 142 332 L132 332 L132 420 C132 425 127 428 122 425 L98 410 L74 425 C69 428 64 425 64 420 Z"
-    fill="url(#ribbonGrad)" stroke="#333333" stroke-width="13" stroke-linejoin="round" />
+    fill="url(#ribbonGrad)" stroke="#555555" stroke-width="13" stroke-linejoin="round" />
 
 
   <polygon
