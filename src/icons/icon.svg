@@ -1,9 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="headerGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4A9BF6" />
-      <stop offset="100%" stop-color="#2D7CD6" />
-    </linearGradient>
     <linearGradient id="folderBackGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#F7BC42" />
       <stop offset="100%" stop-color="#E39D24" />
@@ -22,92 +18,112 @@
     </linearGradient>
   </defs>
 
-  
-  <rect x="64" y="56" width="416" height="352" rx="22" fill="#E3EEF8" stroke="#2B6CB0" stroke-width="8" />
 
-  
-  <path d="M68 78 C68 68 76 60 86 60 L458 60 C468 60 476 68 476 78 L476 108 L68 108 Z" fill="url(#headerGrad)" />
+  <rect x="68" y="55" width="224" height="50" rx="25" fill="#F4F9FE" stroke="#333333"
+    stroke-width="14" />
 
-  
-  <path d="M68 106 L79 106 L92 78 C95 72 100 68 107 68 L226 68 C233 68 238 72 241 78 L254 106 L476 106 L476 122 L68 122 Z" fill="#F4F9FE" />
-  
-  <path d="M68 106 L79 106 L92 78 C95 72 100 68 107 68 L226 68 C233 68 238 72 241 78 L254 106 L476 106" fill="none" stroke="#245C99" stroke-width="4" stroke-linejoin="round" />
-  
-  <line x1="68" y1="122" x2="476" y2="122" stroke="#C5D7EA" stroke-width="3" />
 
-  
-  <path d="M273 71 H283 V80 H292 V90 H283 V99 H273 V90 H264 V80 H273 Z" fill="#FFFFFF" stroke="#245C99" stroke-width="4" stroke-linejoin="round" />
+  <path d="M332 55 H354 V69 H368 V91 H354 V105 H332 V91 H318 V69 H332 Z" fill="#FFFFFF"
+    stroke="#333333" stroke-width="14" stroke-linejoin="round" />
 
-  
+
+  <rect x="64" y="118" width="416" height="290" rx="30" fill="#E3EEF8" stroke="#333333"
+    stroke-width="14" />
+
+
   <rect x="92" y="138" width="174" height="244" rx="14" fill="#FFFFFF" />
-  
+
   <line x1="92" y1="179" x2="266" y2="179" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="92" y1="220" x2="266" y2="220" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="92" y1="261" x2="266" y2="261" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="92" y1="302" x2="266" y2="302" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="92" y1="343" x2="266" y2="343" stroke="#EBF1F6" stroke-width="2.5" />
 
-  
-  
-  <polygon points="118,149 121.2,155.5 128.4,156.5 123.2,161.6 124.4,168.8 118,165.4 111.6,168.8 112.8,161.6 107.6,156.5 114.8,155.5" fill="#F05442" />
+
+  <polygon
+    points="118,149 121.2,155.5 128.4,156.5 123.2,161.6 124.4,168.8 118,165.4 111.6,168.8 112.8,161.6 107.6,156.5 114.8,155.5"
+    fill="#F05442" />
   <rect x="140" y="156" width="104" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <polygon points="118,190 121.2,196.5 128.4,197.5 123.2,202.6 124.4,209.8 118,206.4 111.6,209.8 112.8,202.6 107.6,197.5 114.8,196.5" fill="#F6B93B" />
+
+  <polygon
+    points="118,190 121.2,196.5 128.4,197.5 123.2,202.6 124.4,209.8 118,206.4 111.6,209.8 112.8,202.6 107.6,197.5 114.8,196.5"
+    fill="#F6B93B" />
   <rect x="140" y="197" width="88" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <polygon points="118,231 121.2,237.5 128.4,238.5 123.2,243.6 124.4,250.8 118,247.4 111.6,250.8 112.8,243.6 107.6,238.5 114.8,237.5" fill="#38B583" />
+
+  <polygon
+    points="118,231 121.2,237.5 128.4,238.5 123.2,243.6 124.4,250.8 118,247.4 111.6,250.8 112.8,243.6 107.6,238.5 114.8,237.5"
+    fill="#38B583" />
   <rect x="140" y="238" width="96" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <polygon points="118,272 121.2,278.5 128.4,279.5 123.2,284.6 124.4,291.8 118,288.4 111.6,291.8 112.8,284.6 107.6,279.5 114.8,278.5" fill="#2E86DE" />
+
+  <polygon
+    points="118,272 121.2,278.5 128.4,279.5 123.2,284.6 124.4,291.8 118,288.4 111.6,291.8 112.8,284.6 107.6,279.5 114.8,278.5"
+    fill="#2E86DE" />
   <rect x="140" y="279" width="82" height="6" rx="3" fill="#B8C7D6" />
 
-  
+
   <rect x="282" y="138" width="174" height="244" rx="14" fill="#FFFFFF" />
-  
+
   <line x1="282" y1="179" x2="456" y2="179" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="282" y1="220" x2="456" y2="220" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="282" y1="261" x2="456" y2="261" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="282" y1="302" x2="456" y2="302" stroke="#EBF1F6" stroke-width="2.5" />
   <line x1="282" y1="343" x2="456" y2="343" stroke="#EBF1F6" stroke-width="2.5" />
 
-  
-  
-  <polygon points="308,149 311.2,155.5 318.4,156.5 313.2,161.6 314.4,168.8 308,165.4 301.6,168.8 302.8,161.6 297.6,156.5 304.8,155.5" fill="#F6B93B" />
+
+  <polygon
+    points="308,149 311.2,155.5 318.4,156.5 313.2,161.6 314.4,168.8 308,165.4 301.6,168.8 302.8,161.6 297.6,156.5 304.8,155.5"
+    fill="#F6B93B" />
   <rect x="330" y="156" width="90" height="6" rx="3" fill="#B8C7D6" />
 
-  
+
   <rect x="330" y="197" width="104" height="6" rx="3" fill="#B8C7D6" />
 
-  
+
   <rect x="330" y="238" width="108" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <polygon points="308,272 311.2,278.5 318.4,279.5 313.2,284.6 314.4,291.8 308,288.4 301.6,291.8 302.8,284.6 297.6,279.5 304.8,278.5" fill="#F6B93B" />
+
+  <polygon
+    points="308,272 311.2,278.5 318.4,279.5 313.2,284.6 314.4,291.8 308,288.4 301.6,291.8 302.8,284.6 297.6,279.5 304.8,278.5"
+    fill="#F6B93B" />
   <rect x="330" y="279" width="84" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <polygon points="308,313 311.2,319.5 318.4,320.5 313.2,325.6 314.4,332.8 308,329.4 301.6,332.8 302.8,325.6 297.6,320.5 304.8,319.5" fill="#38B583" />
+
+  <polygon
+    points="308,313 311.2,319.5 318.4,320.5 313.2,325.6 314.4,332.8 308,329.4 301.6,332.8 302.8,325.6 297.6,320.5 304.8,319.5"
+    fill="#38B583" />
   <rect x="330" y="320" width="102" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <polygon points="308,354 311.2,360.5 318.4,361.5 313.2,366.6 314.4,373.8 308,370.4 301.6,373.8 302.8,366.6 297.6,361.5 304.8,360.5" fill="#F05442" />
+
+  <polygon
+    points="308,354 311.2,360.5 318.4,361.5 313.2,366.6 314.4,373.8 308,370.4 301.6,373.8 302.8,366.6 297.6,361.5 304.8,360.5"
+    fill="#F05442" />
   <rect x="330" y="361" width="90" height="6" rx="3" fill="#B8C7D6" />
 
-  
-  <path d="M40 316 C40 305 49 296 60 296 L104 296 C111 296 117 300 121 306 L127 314 L218 314 C228 314 236 322 236 332 L236 436 C236 447 227 456 216 456 L60 456 C49 456 40 447 40 436 Z" fill="url(#folderBackGrad)" stroke="#C68419" stroke-width="6" stroke-linejoin="round" />
 
-  
-  <path d="M148 342 C148 252 190 206 254 202 L254 176 C254 170 261 167 265 171 L316 216 C320 220 320 226 316 230 L265 275 C261 279 254 276 254 270 L254 244 C208 247 188 280 188 342 Z" fill="url(#arrowGrad)" stroke="#1E5EA8" stroke-width="6.5" stroke-linejoin="round" />
+  <path
+    d="M40 316 C40 305 49 296 60 296 L104 296 C111 296 117 300 121 306 L127 314 L218 314 C228 314 236 322 236 332 L236 436 C236 447 227 456 216 456 L60 456 C49 456 40 447 40 436 Z"
+    fill="url(#folderBackGrad)" stroke="#333333" stroke-width="14" stroke-linejoin="round" />
 
-  
-  <path d="M42 350 C42 340 50 332 60 332 L232 332 C242 332 250 340 248 350 L236 438 C234 448 226 456 216 456 L60 456 C50 456 42 448 42 438 Z" fill="url(#folderFrontGrad)" stroke="#C68419" stroke-width="6" stroke-linejoin="round" />
 
-  
-  <path d="M64 332 C64 325 70 319 77 319 L129 319 C136 319 142 325 142 332 L132 332 L132 420 C132 425 127 428 122 425 L98 410 L74 425 C69 428 64 425 64 420 Z" fill="url(#ribbonGrad)" stroke="#1B569E" stroke-width="5.5" stroke-linejoin="round" />
+  <path
+    d="M148 342 C148 252 190 206 254 202 L254 176 C254 170 261 167 265 171 L316 216 C320 220 320 226 316 230 L265 275 C261 279 254 276 254 270 L254 244 C208 247 188 280 188 342 Z"
+    fill="url(#arrowGrad)" stroke="#333333" stroke-width="14" stroke-linejoin="round" />
 
-  
-  <polygon points="98,348 103.8,359.8 116.8,361.7 107.4,370.9 109.6,383.8 98,377.7 86.4,383.8 88.6,370.9 79.2,361.7 92.2,359.8" fill="#FFFFFF" />
+
+  <path
+    d="M42 350 C42 340 50 332 60 332 L232 332 C242 332 250 340 248 350 L236 438 C234 448 226 456 216 456 L60 456 C50 456 42 448 42 438 Z"
+    fill="url(#folderFrontGrad)" stroke="#333333" stroke-width="14" stroke-linejoin="round" />
+
+
+  <path
+    d="M64 332 C64 325 70 319 77 319 L129 319 C136 319 142 325 142 332 L132 332 L132 420 C132 425 127 428 122 425 L98 410 L74 425 C69 428 64 425 64 420 Z"
+    fill="url(#ribbonGrad)" stroke="#333333" stroke-width="13" stroke-linejoin="round" />
+
+
+  <polygon
+    points="98,348 103.8,359.8 116.8,361.7 107.4,370.9 109.6,383.8 98,377.7 86.4,383.8 88.6,370.9 79.2,361.7 92.2,359.8"
+    fill="#FFFFFF" />
 </svg>
