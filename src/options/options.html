@@ -8,20 +8,30 @@
 </head>
 <body>
   <main class="options-container">
-    <div class="option-row">
-      <div class="option-label-group">
-        <label class="option-label" for="folder-select">Bookmark folder to display</label>
-        <p class="option-description">
-          Choose which bookmark folder is shown on the New Tab page. Defaults to Bookmarks Toolbar.
-        </p>
-      </div>
-      <div class="option-control-group">
-        <select id="folder-select" class="option-select" aria-describedby="folder-status"></select>
+    <section class="options-card" aria-labelledby="folder-picker-heading">
+      <header class="options-header">
+        <div class="options-heading-group">
+          <h1 id="folder-picker-heading" class="options-title">Bookmark folder to display</h1>
+          <p class="options-description">
+            Choose which bookmark folder is shown on the New Tab page. Defaults to Bookmarks Toolbar.
+          </p>
+        </div>
         <button id="reset-button" type="button" class="option-button">Reset to Default</button>
-      </div>
-    </div>
-    <p id="folder-status" class="option-status" role="status" aria-live="polite"></p>
+      </header>
+      <div
+        id="folder-list"
+        class="folder-list"
+        role="tree"
+        tabindex="0"
+        aria-labelledby="folder-picker-heading"
+        aria-describedby="folder-status"
+      ></div>
+      <footer class="options-footer">
+        <p id="folder-status" class="option-status" role="status" aria-live="polite"></p>
+      </footer>
+    </section>
   </main>
+  <script src="../theme.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
