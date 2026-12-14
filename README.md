@@ -1,4 +1,6 @@
-# <img src="./src/icons/icon.svg" alt="" width="36" height="36" align="absmiddle"> Bookmark Toolbar 2 New Tab
+# Bookmark Toolbar 2 New Tab
+
+![logo](./src/icons/icon-banner.svg)
 
 A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact, theme-aware view of your **Bookmarks Toolbar** links and folders.
 
