@@ -3,15 +3,24 @@
 ![logo](./src/icons/icon-banner.svg)
 
 A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact, theme-aware view of your **Bookmarks Toolbar** links and folders.
+Requires Firefox/LibreWolf **142.0** or newer.
+
+## Installation
+
+Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/):
+
+<a href="https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/">
+  <img src="https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg" alt="Get the Add-on for Firefox" width="172" />
+</a>
 
 ## Screenshots
 
-| Nova (default) light | Nova (default) dark |
-| --- | --- |
+| Nova (default) light                                                   | Nova (default) dark                                                  |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | ![Nova (default) light](./src/screenshots/screenshot-1-nova-light.png) | ![Nova (default) dark](./src/screenshots/screenshot-2-nova-dark.png) |
 
-| GNOME (unofficial community theme) light | GNOME (unofficial community theme) dark |
-| --- | --- |
+| GNOME (unofficial community theme) light                                                    | GNOME (unofficial community theme) dark                                                   |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | ![GNOME (unofficial community theme) light](./src/screenshots/screenshot-3-gnome-light.png) | ![GNOME (unofficial community theme) dark](./src/screenshots/screenshot-4-gnome-dark.png) |
 
 ## Features
@@ -37,60 +46,53 @@ A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces 
 - **Strict Zero-Network Policy**: Makes **zero** external network requests — no telemetry, no analytics, no third-party favicon APIs, and no background fetches.
 - **Native Firefox Favicon Caching**: Seeds favicons on install/startup from Firefox's local `topSites` cache (`includeFavicon: true`) and currently open tabs, and continues capturing Firefox's in-memory `tab.favIconUrl` data URIs locally in `browser.storage.local` as you browse, updating New Tab icons live and falling back to Firefox's symbolic globe icon (`defaultFavicon.svg`) for unvisited sites.
 
+> [!TIP]
+> **Hiding the Firefox Bookmarks Toolbar**  
+> Firefox WebExtensions cannot programmatically toggle the native browser Bookmarks Toolbar visibility.
+> To hide it once your bookmarks are on the New Tab page:
+> - Press **`Ctrl + Shift + B`** (or **`Cmd + Shift + B`** on macOS), **or**
+> - Right-click the Bookmarks Toolbar → **Bookmarks Toolbar** → select **Never Show**.
+
 ## Permissions
 
-| Permission | Why it is needed |
-| --- | --- |
-| `bookmarks` | Read-only access to your Bookmarks Toolbar hierarchy and live bookmark change events. |
-| `theme` | Read your active Firefox theme colors and react to theme updates. |
-| `tabs` | Read Firefox's already-loaded `tab.favIconUrl` for open/visited tabs so favicons can be displayed without network requests. |
-| `topSites` | Seed favicons on fresh install/startup from Firefox's local Places favicon cache (`topSites.get({ includeFavicon: true })`) without network requests. |
-| `storage` | Cache captured tab favicons locally in `browser.storage.local`. |
+| Permission  | Why it is needed                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bookmarks` | Read-only access to your Bookmarks Toolbar hierarchy and live bookmark change events.                                                                 |
+| `theme`     | Read your active Firefox theme colors and react to theme updates.                                                                                     |
+| `tabs`      | Read Firefox's already-loaded `tab.favIconUrl` for open/visited tabs so favicons can be displayed without network requests.                           |
+| `topSites`  | Seed favicons on fresh install/startup from Firefox's local Places favicon cache (`topSites.get({ includeFavicon: true })`) without network requests. |
+| `storage`   | Cache captured tab favicons locally in `browser.storage.local`.                                                                                       |
 
 Data collection is explicitly declared as `none` in [`src/manifest.json`](./src/manifest.json).
 
-## Installation
+## Build from Source
 
-### From Firefox Add-ons (Recommended)
+Requirements:
+- [Node.js](https://nodejs.org/) (v18+ required)
 
-Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/):
-
-[![Get the Add-on for Firefox](https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg)](https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/)
-
-### Requirements
-- Firefox **142.0** or newer
-- [Node.js](https://nodejs.org/) (v18+ recommended, for building from source)
-
-### Build from Source
+Building:
 
 ```bash
+# Clone this repository
 git clone https://github.com/reasir/bookmark-toolbar-2-new-tab.git
 cd bookmark-toolbar-2-new-tab
+
+# Install development dependencies (web-ext)
 npm install
-npm run build
-```
 
-This creates `dist/bookmark-toolbar-2-new-tab.xpi`.
-
-## Hiding the Firefox Bookmarks Toolbar
-
-Firefox WebExtensions cannot programmatically toggle the native browser Bookmarks Toolbar visibility. To hide it once your bookmarks are on the New Tab page:
-
-- Press **`Ctrl + Shift + B`** (or **`Cmd + Shift + B`** on macOS), **or**
-- Right-click the Bookmarks Toolbar → **Bookmarks Toolbar** → select **Never Show**.
-
-## Development
-
-```bash
 # Run unit tests
 npm test
 
 # Lint the WebExtension
 npm run lint
 
-# Launch Firefox with the extension loaded via web-ext
-npm start
-
-# Build the installable .xpi package into dist/bookmark-toolbar-2-new-tab.xpi
+# Build the installable '.xpi' package into 'dist/bookmark-toolbar-2-new-tab.xpi'
 npm run build
+```
+
+Development:
+
+```bash
+# Launch Firefox with the extension temporarily loaded via web-ext
+npm start
 ```
