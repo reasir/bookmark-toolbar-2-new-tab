@@ -1,7 +1,15 @@
 "use strict";
 
 (function () {
+  // =========================================================================
+  // Constants & Bundled Icon Assets
+  // =========================================================================
+
   const TOOLBAR_FOLDER_ID = "toolbar_____";
+  const STORAGE_FAVICONS_KEY = "cachedFavicons";
+  const MIN_COLUMN_WIDTH = 270;
+  const COLUMN_GAP = 16;
+  const BOOKMARK_EVENT_DEBOUNCE_MS = 50;
 
   // GNOME Adwaita `folder-symbolic` paths (used when `firefox-gnome-theme` is installed)
   const GNOME_FOLDER_ICON_PATHS = [
@@ -30,11 +38,10 @@
   const DEFAULT_FAVICON_PATHS = [
     "M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm5.9 5H11.5a11.7 11.7 0 0 0-1.15-3.47A6.53 6.53 0 0 1 13.9 5zM8 1.54c.64.86 1.5 2.13 1.94 3.46H6.06C6.5 3.67 7.36 2.4 8 1.54zM1.75 9.75a6.45 6.45 0 0 1 0-3.5h2.6a14.4 14.4 0 0 0-.1 1.75c0 .6.04 1.18.1 1.75h-2.6zm.35 1.25h2.4a11.7 11.7 0 0 0 1.15 3.47A6.53 6.53 0 0 1 2.1 11zm2.4-6H2.1a6.53 6.53 0 0 1 3.55-3.47A11.7 11.7 0 0 0 4.5 5zM8 14.46c-.64-.86-1.5-2.13-1.94-3.46h3.88c-.44 1.33-1.3 2.6-1.94 3.46zm2.22-4.71H5.78a12.9 12.9 0 0 1-.13-1.75c0-.6.05-1.19.13-1.75h4.44c.08.56.13 1.15.13 1.75 0 .6-.05 1.19-.13 1.75zm.13 4.72A11.7 11.7 0 0 0 11.5 11h2.4a6.53 6.53 0 0 1-3.55 3.47zm1.3-4.72c.06-.57.1-1.15.1-1.75s-.04-1.18-.1-1.75h2.6a6.45 6.45 0 0 1 0 3.5h-2.6z"
   ];
-  const DEFAULT_FAVICON_SVG =
-    "data:image/svg+xml;utf8," +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="${DEFAULT_FAVICON_PATHS[0]}"/></svg>`
-    );
+
+  // =========================================================================
+  // Color & Theme Resolution
+  // =========================================================================
 
   /**
    * Parse CSS color string (hex, rgb/rgba) into [r, g, b] (0-255) or null.
@@ -252,6 +259,48 @@
     return { scheme, vars };
   }
 
+  const MANAGED_THEME_PROPS = [
+    "--nt-bg",
+    "--nt-card-bg",
+    "--nt-text",
+    "--nt-text-muted",
+    "--nt-icon-fill",
+    "--nt-accent",
+    "--nt-hover-bg",
+    "--nt-active-bg",
+    "--nt-separator",
+    "--nt-scrollbar-thumb",
+    "--nt-card-radius",
+    "--nt-item-radius",
+    "--nt-folder-icon-mask"
+  ];
+
+  const GNOME_DETECTION_VARS = [
+    "--gnome-icon-folder-symbolic",
+    "--gnome-card-radius",
+    "--gnome-button-radius",
+    "--gnome-window-background",
+    "--gnome-card-background"
+  ];
+
+  function createCssVarReader(doc, win) {
+    if (!doc || !doc.documentElement || !win || typeof win.getComputedStyle !== "function") {
+      return () => "";
+    }
+    const style = win.getComputedStyle(doc.documentElement);
+    if (!style || typeof style.getPropertyValue !== "function") {
+      return () => "";
+    }
+    return (name) => {
+      const val = style.getPropertyValue(name);
+      return val ? val.trim() : "";
+    };
+  }
+
+  function hasGnomeThemeVars(readVar) {
+    return GNOME_DETECTION_VARS.some((name) => Boolean(readVar(name)));
+  }
+
   /**
    * Auto-detect corner radius and folder icon from the active theme / browser UI:
    * 1. Custom theme CSS variables (`--gnome-card-radius`, `--card-border-radius`,
@@ -262,38 +311,30 @@
    * 2. Clean Firefox Nova GUI defaults (`16px` card radius, `9999px` pill radius,
    *    and native Firefox `folder.svg` icon).
    */
-  function detectThemeRadii(doc = document, win = typeof window !== "undefined" ? window : null) {
+  function detectThemeRadii(
+    doc = document,
+    win = typeof window !== "undefined" ? window : null,
+    readVar = null
+  ) {
     const result = {
       "--nt-card-radius": "16px",
       "--nt-item-radius": "9999px",
       "--nt-folder-icon-mask": FIREFOX_FOLDER_ICON_MASK
     };
 
-    if (!doc || !doc.documentElement || !win || typeof win.getComputedStyle !== "function") {
-      return result;
-    }
-
-    const style = win.getComputedStyle(doc.documentElement);
-    if (!style || typeof style.getPropertyValue !== "function") {
-      return result;
-    }
-
-    const readVar = (name) => {
-      const val = style.getPropertyValue(name);
-      return val ? val.trim() : "";
-    };
+    const getVar = readVar || createCssVarReader(doc, win);
 
     const explicitCardRadius =
-      readVar("--gnome-card-radius") ||
-      readVar("--card-border-radius") ||
-      readVar("--border-radius-large") ||
-      readVar("--border-radius-medium");
+      getVar("--gnome-card-radius") ||
+      getVar("--card-border-radius") ||
+      getVar("--border-radius-large") ||
+      getVar("--border-radius-medium");
 
     const explicitItemRadius =
-      readVar("--gnome-button-radius") ||
-      readVar("--button-border-radius") ||
-      readVar("--border-radius-xlarge") ||
-      readVar("--border-radius-small");
+      getVar("--gnome-button-radius") ||
+      getVar("--button-border-radius") ||
+      getVar("--border-radius-xlarge") ||
+      getVar("--border-radius-small");
 
     if (explicitCardRadius) {
       result["--nt-card-radius"] = explicitCardRadius;
@@ -302,18 +343,10 @@
       result["--nt-item-radius"] = explicitItemRadius;
     }
 
-    const explicitFolderIcon = readVar("--gnome-icon-folder-symbolic");
-    const isGnomeTheme = Boolean(
-      explicitFolderIcon ||
-        readVar("--gnome-card-radius") ||
-        readVar("--gnome-button-radius") ||
-        readVar("--gnome-window-background") ||
-        readVar("--gnome-card-background")
-    );
-
+    const explicitFolderIcon = getVar("--gnome-icon-folder-symbolic");
     if (explicitFolderIcon) {
       result["--nt-folder-icon-mask"] = explicitFolderIcon;
-    } else if (isGnomeTheme) {
+    } else if (hasGnomeThemeVars(getVar)) {
       result["--nt-folder-icon-mask"] = GNOME_FOLDER_ICON_MASK;
     }
 
@@ -330,27 +363,13 @@
       win && win.matchMedia && win.matchMedia("(prefers-color-scheme: dark)").matches
     );
 
-    const managedProps = [
-      "--nt-bg",
-      "--nt-card-bg",
-      "--nt-text",
-      "--nt-text-muted",
-      "--nt-icon-fill",
-      "--nt-accent",
-      "--nt-hover-bg",
-      "--nt-active-bg",
-      "--nt-separator",
-      "--nt-scrollbar-thumb",
-      "--nt-card-radius",
-      "--nt-item-radius",
-      "--nt-folder-icon-mask"
-    ];
-    for (const prop of managedProps) {
+    for (const prop of MANAGED_THEME_PROPS) {
       root.style.removeProperty(prop);
     }
 
+    const readVar = createCssVarReader(doc, win);
     const { scheme, vars } = resolveThemeVariables(theme, prefersDark);
-    const detectedRadii = detectThemeRadii(doc, win);
+    const detectedRadii = detectThemeRadii(doc, win, readVar);
     root.setAttribute("data-theme-scheme", scheme);
 
     // When `firefox-gnome-theme` is installed and no explicit browser.theme frame/tab
@@ -358,41 +377,34 @@
     // Using static colors avoids referencing `--gnome-headerbar-background`, which
     // `firefox-gnome-theme`'s userContent.css overrides with `!important` on
     // `:root:-moz-window-inactive` whenever the window is dragged or unfocused.
-    if (win && typeof win.getComputedStyle === "function" && (!vars["--nt-bg"] || !vars["--nt-card-bg"])) {
-      const style = win.getComputedStyle(root);
-      const readVar = (name) => (style && typeof style.getPropertyValue === "function" ? style.getPropertyValue(name).trim() : "");
-      const isGnomeTheme = Boolean(
-        readVar("--gnome-icon-folder-symbolic") ||
-          readVar("--gnome-card-radius") ||
-          readVar("--gnome-button-radius") ||
-          readVar("--gnome-window-background") ||
-          readVar("--gnome-card-background")
-      );
-      if (isGnomeTheme) {
-        const isDark = scheme === "dark";
-        const winBg = readVar("--gnome-window-background").toLowerCase();
-        const isOledBlack = isDark && (winBg === "#000000" || winBg === "#000" || winBg === "rgb(0, 0, 0)");
-        const gnomeTabbarBg = isDark ? (isOledBlack ? "#000000" : "#2e2e32") : "#ffffff";
-        const gnomeActiveTabBg = isDark
-          ? isOledBlack
-            ? "#191918"
-            : `color-mix(in srgb, currentColor 10%, ${gnomeTabbarBg})`
-          : `color-mix(in srgb, currentColor 10%, ${gnomeTabbarBg})`;
-        if (!vars["--nt-bg"]) {
-          vars["--nt-bg"] = gnomeTabbarBg;
-        }
-        if (!vars["--nt-card-bg"]) {
-          vars["--nt-card-bg"] = gnomeActiveTabBg;
-        }
+    if ((!vars["--nt-bg"] || !vars["--nt-card-bg"]) && hasGnomeThemeVars(readVar)) {
+      const isDark = scheme === "dark";
+      const winBg = readVar("--gnome-window-background").toLowerCase();
+      const isOledBlack = isDark && (winBg === "#000000" || winBg === "#000" || winBg === "rgb(0, 0, 0)");
+      const gnomeTabbarBg = isDark ? (isOledBlack ? "#000000" : "#2e2e32") : "#ffffff";
+      const gnomeActiveTabBg = isOledBlack
+        ? "#191918"
+        : `color-mix(in srgb, currentColor 10%, ${gnomeTabbarBg})`;
+      if (!vars["--nt-bg"]) {
+        vars["--nt-bg"] = gnomeTabbarBg;
+      }
+      if (!vars["--nt-card-bg"]) {
+        vars["--nt-card-bg"] = gnomeActiveTabBg;
       }
     }
 
-    for (const [key, value] of Object.entries({ ...vars, ...detectedRadii })) {
+    for (const [key, value] of Object.entries(vars)) {
+      root.style.setProperty(key, value);
+    }
+    for (const [key, value] of Object.entries(detectedRadii)) {
       root.style.setProperty(key, value);
     }
   }
 
-  const STORAGE_FAVICONS_KEY = "cachedFavicons";
+  // =========================================================================
+  // Local Favicon Cache Resolution
+  // =========================================================================
+
   let cachedFaviconsMap = {};
 
   function isValidCachedFavicon(value) {
@@ -444,6 +456,10 @@
     }
     return null;
   }
+
+  // =========================================================================
+  // Bookmark Tree Utilities & DOM Helpers
+  // =========================================================================
 
   /**
    * Determine bookmark node type ("folder" | "bookmark" | "separator").
@@ -500,6 +516,25 @@
       svg.appendChild(path);
     }
     return svg;
+  }
+
+  const svgTemplateCache = new WeakMap();
+
+  function cloneSvgIcon(doc, key, viewBox, paths, className) {
+    let docCache = svgTemplateCache.get(doc);
+    if (!docCache) {
+      docCache = new Map();
+      svgTemplateCache.set(doc, docCache);
+    }
+    let template = docCache.get(key);
+    if (!template) {
+      template = createSvgElement(doc, viewBox, paths, className);
+      docCache.set(key, template);
+    }
+    if (typeof template.cloneNode === "function") {
+      return template.cloneNode(true);
+    }
+    return createSvgElement(doc, viewBox, paths, className);
   }
 
   function getSubfolderKey(folderNode) {
@@ -628,21 +663,43 @@
     return raw.split(/\s+/).includes(className);
   }
 
+  function setDisplayHidden(el, hidden) {
+    if (hidden) {
+      if (el._displayHidden !== true) {
+        el.style.setProperty("display", "none");
+        el._displayHidden = true;
+      }
+    } else if (el._displayHidden !== false) {
+      el.style.removeProperty("display");
+      el._displayHidden = false;
+    }
+  }
+
   /**
-   * Create a bookmark link DOM element using a locally cached Firefox favicon (`data:image/...`)
-   * with automatic fallback to the theme-colored default globe SVG when missing.
+   * Apply a locally cached Firefox favicon (`data:image/...` or `moz-extension://...`)
+   * to a bookmark link with automatic fallback to the theme-colored default globe SVG.
    */
   function applyBookmarkFavicon(link, url, doc = document, faviconMap = cachedFaviconsMap) {
     if (!link) return;
-    const children = Array.from(link.children || []);
-    let img = children.find((c) => hasClass(c, "bookmark-favicon")) || null;
-    let fallbackSvg =
-      children.find((c) => hasClass(c, "bookmark-favicon-fallback")) || null;
-    const titleSpan = children.find((c) => hasClass(c, "bookmark-title")) || null;
+
+    let img = link._faviconImg || null;
+    let fallbackSvg = link._faviconFallback || null;
+    let titleSpan = link._titleSpan || null;
 
     if (!fallbackSvg) {
-      fallbackSvg = createSvgElement(
+      const children = link.children || [];
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        if (!img && hasClass(child, "bookmark-favicon")) img = child;
+        else if (!fallbackSvg && hasClass(child, "bookmark-favicon-fallback")) fallbackSvg = child;
+        else if (!titleSpan && hasClass(child, "bookmark-title")) titleSpan = child;
+      }
+    }
+
+    if (!fallbackSvg) {
+      fallbackSvg = cloneSvgIcon(
         doc,
+        "default-favicon",
         "0 0 16 16",
         DEFAULT_FAVICON_PATHS,
         "bookmark-favicon-fallback"
@@ -652,6 +709,7 @@
       } else {
         link.appendChild(fallbackSvg);
       }
+      link._faviconFallback = fallbackSvg;
     }
 
     const faviconUrl = getFaviconUrl(url, faviconMap);
@@ -664,13 +722,12 @@
         img.decoding = "async";
         img.addEventListener("error", () => {
           img._faviconFailed = true;
-          img.style.setProperty("display", "none");
-          fallbackSvg.style.removeProperty("display");
+          setDisplayHidden(img, true);
+          setDisplayHidden(fallbackSvg, false);
         });
         if (typeof link.insertBefore === "function") {
           link.insertBefore(img, fallbackSvg);
         } else {
-          // Ensure img precedes fallbackSvg and titleSpan in simple DOM mocks
           const idx = link.children.indexOf(fallbackSvg);
           if (idx >= 0) {
             link.children.splice(idx, 0, img);
@@ -678,23 +735,20 @@
             link.appendChild(img);
           }
         }
+        link._faviconImg = img;
       }
       if (img.src !== faviconUrl) {
         img._faviconFailed = false;
         img.src = faviconUrl;
       }
-      if (img._faviconFailed) {
-        img.style.setProperty("display", "none");
-        fallbackSvg.style.removeProperty("display");
-      } else {
-        img.style.removeProperty("display");
-        fallbackSvg.style.setProperty("display", "none");
-      }
+      const failed = Boolean(img._faviconFailed);
+      setDisplayHidden(img, failed);
+      setDisplayHidden(fallbackSvg, !failed);
     } else {
       if (img) {
-        img.style.setProperty("display", "none");
+        setDisplayHidden(img, true);
       }
-      fallbackSvg.style.removeProperty("display");
+      setDisplayHidden(fallbackSvg, false);
     }
   }
 
@@ -704,6 +758,21 @@
    */
   function updateRenderedFavicons(container, doc = document, faviconMap = cachedFaviconsMap) {
     if (!container) return;
+    const links = Array.isArray(container._renderedBookmarkLinks)
+      ? container._renderedBookmarkLinks
+      : null;
+
+    if (links && links.length > 0) {
+      for (let i = 0; i < links.length; i++) {
+        const el = links[i];
+        const bookmarkUrl =
+          (typeof el.getAttribute === "function" && el.getAttribute("data-bookmark-url")) ||
+          el.href;
+        applyBookmarkFavicon(el, bookmarkUrl, doc, faviconMap);
+      }
+      return;
+    }
+
     const visit = (el) => {
       if (!el) return;
       if (hasClass(el, "bookmark-link")) {
@@ -719,6 +788,10 @@
     };
     visit(container);
   }
+
+  // =========================================================================
+  // Internal Bookmark URL Handling & Notifications
+  // =========================================================================
 
   /**
    * Check whether a bookmark URL uses a non-web / internal scheme
@@ -894,7 +967,11 @@
     container.addEventListener("auxclick", handleEvent);
   }
 
-  function createBookmarkLinkElement(node, doc = document) {
+  // =========================================================================
+  // Bookmark DOM Rendering
+  // =========================================================================
+
+  function createBookmarkLinkElement(node, doc = document, renderedLinks = null) {
     const link = doc.createElement("a");
     link.className = "bookmark-link";
     link.href = node.url || "#";
@@ -909,15 +986,25 @@
     const span = doc.createElement("span");
     span.className = "bookmark-title";
     span.textContent = displayTitle;
+    link._titleSpan = span;
 
     link.appendChild(span);
+    if (renderedLinks) {
+      renderedLinks.push(link);
+    }
     return link;
   }
 
   /**
    * Create a collapsible sub-folder element (collapsed by default unless present in expandedSet).
    */
-  function createSubfolderElement(folderNode, doc = document, expandedSet = null, onToggle = null) {
+  function createSubfolderElement(
+    folderNode,
+    doc = document,
+    expandedSet = null,
+    onToggle = null,
+    renderedLinks = null
+  ) {
     const details = doc.createElement("details");
     details.className = "subfolder-details";
     const folderKey = getSubfolderKey(folderNode);
@@ -939,8 +1026,9 @@
     const summary = doc.createElement("summary");
     summary.className = "subfolder-summary";
 
-    const chevronSvg = createSvgElement(
+    const chevronSvg = cloneSvgIcon(
       doc,
+      "subfolder-chevron",
       "0 0 16 16",
       CHEVRON_ICON_PATHS,
       "subfolder-chevron"
@@ -955,7 +1043,12 @@
     titleSpan.textContent = (folderNode.title && folderNode.title.trim()) || "Untitled Folder";
 
     const children = Array.isArray(folderNode.children) ? folderNode.children : [];
-    const nonSeparatorCount = children.filter((c) => getNodeType(c) !== "separator").length;
+    let nonSeparatorCount = 0;
+    for (let i = 0; i < children.length; i++) {
+      if (getNodeType(children[i]) !== "separator") {
+        nonSeparatorCount += 1;
+      }
+    }
 
     const countSpan = doc.createElement("span");
     countSpan.className = "subfolder-count";
@@ -967,7 +1060,7 @@
     summary.appendChild(countSpan);
 
     details.appendChild(summary);
-    details.appendChild(createFolderItemsList(children, doc, expandedSet, onToggle));
+    details.appendChild(createFolderItemsList(children, doc, expandedSet, onToggle, renderedLinks));
 
     return details;
   }
@@ -975,7 +1068,13 @@
   /**
    * Create a list of items inside a folder (links, separators, or nested subfolders).
    */
-  function createFolderItemsList(children, doc = document, expandedSet = null, onToggle = null) {
+  function createFolderItemsList(
+    children,
+    doc = document,
+    expandedSet = null,
+    onToggle = null,
+    renderedLinks = null
+  ) {
     const ul = doc.createElement("ul");
     ul.className = "folder-items";
 
@@ -989,21 +1088,23 @@
 
     for (const child of children) {
       const type = getNodeType(child);
+      if (type !== "bookmark" && type !== "folder" && type !== "separator") {
+        continue;
+      }
+
       const li = doc.createElement("li");
       li.className = "folder-item";
 
       if (type === "bookmark") {
-        li.appendChild(createBookmarkLinkElement(child, doc));
-        ul.appendChild(li);
+        li.appendChild(createBookmarkLinkElement(child, doc, renderedLinks));
       } else if (type === "folder") {
-        li.appendChild(createSubfolderElement(child, doc, expandedSet, onToggle));
-        ul.appendChild(li);
-      } else if (type === "separator") {
+        li.appendChild(createSubfolderElement(child, doc, expandedSet, onToggle, renderedLinks));
+      } else {
         const hr = doc.createElement("hr");
         hr.className = "bookmark-separator";
         li.appendChild(hr);
-        ul.appendChild(li);
       }
+      ul.appendChild(li);
     }
 
     return ul;
@@ -1012,7 +1113,13 @@
   /**
    * Create a first-level folder card (always expanded, rendered with a static title header).
    */
-  function createFirstLevelFolderCard(folderNode, doc = document, expandedSet = null, onToggle = null) {
+  function createFirstLevelFolderCard(
+    folderNode,
+    doc = document,
+    expandedSet = null,
+    onToggle = null,
+    renderedLinks = null
+  ) {
     const section = doc.createElement("section");
     section.className = "folder-card";
 
@@ -1029,13 +1136,14 @@
     section.appendChild(h2);
 
     const children = Array.isArray(folderNode.children) ? folderNode.children : [];
-    section.appendChild(createFolderItemsList(children, doc, expandedSet, onToggle));
+    section.appendChild(createFolderItemsList(children, doc, expandedSet, onToggle, renderedLinks));
 
     return section;
   }
 
-  const MIN_COLUMN_WIDTH = 270;
-  const COLUMN_GAP = 16;
+  // =========================================================================
+  // Masonry Column Layout
+  // =========================================================================
 
   /**
    * Calculate how many columns fit in a given container width.
@@ -1094,22 +1202,23 @@
     const colCount = calculateColumnCount(measuredWidth, cards.length);
 
     // Measure existing rendered heights if cards are already in the DOM
-    const cardHeights = cards.map((card, i) => {
+    const cardHeights = new Array(cards.length);
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
       const h = card && typeof card.offsetHeight === "number" ? card.offsetHeight : 0;
-      if (h > 0) return h;
-      return estimateCardWeight(folderNodes && folderNodes[i], expandedSet);
-    });
+      cardHeights[i] =
+        h > 0 ? h : estimateCardWeight(folderNodes && folderNodes[i], expandedSet);
+    }
 
-    grid.textContent = "";
-
-    const columns = [];
-    const colHeights = [];
+    const columns = new Array(colCount);
+    const colHeights = new Array(colCount);
+    const colCards = new Array(colCount);
     for (let c = 0; c < colCount; c++) {
       const col = doc.createElement("div");
       col.className = "folders-column";
-      columns.push(col);
-      colHeights.push(0);
-      grid.appendChild(col);
+      columns[c] = col;
+      colHeights[c] = 0;
+      colCards[c] = [];
     }
 
     for (let i = 0; i < cards.length; i++) {
@@ -1119,8 +1228,70 @@
           shortestColIndex = c;
         }
       }
-      columns[shortestColIndex].appendChild(cards[i]);
+      colCards[shortestColIndex].push(cards[i]);
       colHeights[shortestColIndex] += cardHeights[i] + COLUMN_GAP;
+    }
+
+    // Skip DOM rebuild if columns already hold the exact same cards in the exact same order
+    const existingCols = grid.children || [];
+    if (existingCols.length === colCount) {
+      let unchanged = true;
+      for (let c = 0; c < colCount && unchanged; c++) {
+        const existingCards = existingCols[c].children || [];
+        const targetCards = colCards[c];
+        if (existingCards.length !== targetCards.length) {
+          unchanged = false;
+          break;
+        }
+        for (let j = 0; j < targetCards.length; j++) {
+          if (existingCards[j] !== targetCards[j]) {
+            unchanged = false;
+            break;
+          }
+        }
+      }
+      if (unchanged) return;
+    }
+
+    const fragment =
+      typeof doc.createDocumentFragment === "function" ? doc.createDocumentFragment() : null;
+    for (let c = 0; c < colCount; c++) {
+      const col = columns[c];
+      const targetCards = colCards[c];
+      for (let j = 0; j < targetCards.length; j++) {
+        col.appendChild(targetCards[j]);
+      }
+      if (fragment) {
+        fragment.appendChild(col);
+      }
+    }
+
+    grid.textContent = "";
+    if (fragment) {
+      grid.appendChild(fragment);
+    } else {
+      for (let c = 0; c < colCount; c++) {
+        grid.appendChild(columns[c]);
+      }
+    }
+  }
+
+  /**
+   * Disconnect any active resize observers/listeners attached to `container`.
+   */
+  function cleanupResizeListeners(container) {
+    if (!container) return;
+    if (container._resizeObserver) {
+      container._resizeObserver.disconnect();
+      container._resizeObserver = null;
+    }
+    if (
+      container._windowResizeHandler &&
+      typeof window !== "undefined" &&
+      typeof window.removeEventListener === "function"
+    ) {
+      window.removeEventListener("resize", container._windowResizeHandler);
+      container._windowResizeHandler = null;
     }
   }
 
@@ -1130,10 +1301,7 @@
    */
   function renderToolbarBookmarks(toolbarChildren, container, doc = document) {
     if (!container) return;
-    if (container._resizeObserver) {
-      container._resizeObserver.disconnect();
-      container._resizeObserver = null;
-    }
+    cleanupResizeListeners(container);
 
     // Preserve expanded subfolder state and scroll position before clearing container
     const domExpanded = getExpandedSubfolderKeys(container);
@@ -1157,6 +1325,8 @@
       }
     };
 
+    const renderedLinks = [];
+    container._renderedBookmarkLinks = renderedLinks;
     container.textContent = "";
 
     const { rootItems, firstLevelFolders } = partitionToolbarChildren(toolbarChildren);
@@ -1175,7 +1345,7 @@
       rootBar.className = "root-links-bar";
       rootBar.setAttribute("aria-label", "Bookmarks Toolbar Links");
       for (const item of rootItems) {
-        rootBar.appendChild(createBookmarkLinkElement(item, doc));
+        rootBar.appendChild(createBookmarkLinkElement(item, doc, renderedLinks));
       }
       container.appendChild(rootBar);
     }
@@ -1186,7 +1356,7 @@
       container.appendChild(grid);
 
       const cards = firstLevelFolders.map((folder) =>
-        createFirstLevelFolderCard(folder, doc, expandedSet, onSubfolderToggle)
+        createFirstLevelFolderCard(folder, doc, expandedSet, onSubfolderToggle, renderedLinks)
       );
 
       // Initial pass using estimated heights, then refine with actual DOM heights if in browser
@@ -1203,40 +1373,34 @@
         cards.length
       );
 
+      const handleResize = () => {
+        const width =
+          grid.clientWidth || (typeof window !== "undefined" ? window.innerWidth - 48 : 1200);
+        const newColCount = calculateColumnCount(width, cards.length);
+        if (newColCount !== lastColCount) {
+          lastColCount = newColCount;
+          const resizeScroll = captureScrollPosition(container, doc);
+          layoutMasonryColumns(grid, cards, firstLevelFolders, doc, expandedSet);
+          restoreScrollPosition(resizeScroll, container, doc);
+        }
+      };
+
       if (typeof ResizeObserver !== "undefined") {
-        const ro = new ResizeObserver(() => {
-          const newColCount = calculateColumnCount(grid.clientWidth, cards.length);
-          if (newColCount !== lastColCount) {
-            lastColCount = newColCount;
-            const resizeScroll = captureScrollPosition(container, doc);
-            layoutMasonryColumns(grid, cards, firstLevelFolders, doc, expandedSet);
-            restoreScrollPosition(resizeScroll, container, doc);
-          }
-        });
+        const ro = new ResizeObserver(handleResize);
         ro.observe(grid);
         container._resizeObserver = ro;
       } else if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-        if (container._windowResizeHandler) {
-          window.removeEventListener("resize", container._windowResizeHandler);
-        }
-        container._windowResizeHandler = () => {
-          const newColCount = calculateColumnCount(
-            grid.clientWidth || window.innerWidth - 48,
-            cards.length
-          );
-          if (newColCount !== lastColCount) {
-            lastColCount = newColCount;
-            const resizeScroll = captureScrollPosition(container, doc);
-            layoutMasonryColumns(grid, cards, firstLevelFolders, doc, expandedSet);
-            restoreScrollPosition(resizeScroll, container, doc);
-          }
-        };
-        window.addEventListener("resize", container._windowResizeHandler);
+        container._windowResizeHandler = handleResize;
+        window.addEventListener("resize", handleResize);
       }
     }
 
     restoreScrollPosition(scrollState, container, doc);
   }
+
+  // =========================================================================
+  // Bookmarks API & Initialization
+  // =========================================================================
 
   /**
    * Fetch Bookmarks Toolbar subtree from Firefox `browser.bookmarks` API.
@@ -1258,8 +1422,9 @@
     if (typeof bookmarksApi.getTree === "function") {
       const tree = await bookmarksApi.getTree();
       const queue = Array.isArray(tree) ? [...tree] : [];
-      while (queue.length > 0) {
-        const node = queue.shift();
+      let head = 0;
+      while (head < queue.length) {
+        const node = queue[head++];
         if (!node) continue;
         if (
           node.id === TOOLBAR_FOLDER_ID ||
@@ -1268,15 +1433,15 @@
           return Array.isArray(node.children) ? node.children : [];
         }
         if (Array.isArray(node.children)) {
-          queue.push(...node.children);
+          for (let i = 0; i < node.children.length; i++) {
+            queue.push(node.children[i]);
+          }
         }
       }
     }
 
     return [];
   }
-
-  const BOOKMARK_EVENT_DEBOUNCE_MS = 50;
 
   /**
    * Create a debounced, non-overlapping async scheduler for bookmark change events
@@ -1339,44 +1504,19 @@
           ? chrome
           : null;
 
-    // 1. Initialize & subscribe to theme updates
-    if (extApi && extApi.theme && typeof extApi.theme.getCurrent === "function") {
-      try {
-        const currentTheme = await extApi.theme.getCurrent();
-        applyThemeToDocument(currentTheme, document);
-      } catch (_) {
-        applyThemeToDocument(null, document);
-      }
-
-      if (extApi.theme.onUpdated && typeof extApi.theme.onUpdated.addListener === "function") {
-        extApi.theme.onUpdated.addListener((updateInfo) => {
-          applyThemeToDocument(updateInfo && updateInfo.theme, document);
-        });
-      }
-    } else {
-      applyThemeToDocument(null, document);
-    }
-
-    if (typeof window !== "undefined" && window.matchMedia) {
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      const handleMediaChange = async () => {
-        if (extApi && extApi.theme && typeof extApi.theme.getCurrent === "function") {
-          try {
-            const currentTheme = await extApi.theme.getCurrent();
-            applyThemeToDocument(currentTheme, document);
-            return;
-          } catch (_) {
-            // fallback
-          }
+    const syncTheme = async () => {
+      if (extApi && extApi.theme && typeof extApi.theme.getCurrent === "function") {
+        try {
+          const currentTheme = await extApi.theme.getCurrent();
+          applyThemeToDocument(currentTheme, document);
+          return;
+        } catch (_) {
+          // fallback below
         }
-        applyThemeToDocument(null, document);
-      };
-      if (typeof mediaQuery.addEventListener === "function") {
-        mediaQuery.addEventListener("change", handleMediaChange);
       }
-    }
+      applyThemeToDocument(null, document);
+    };
 
-    // 2. Load cached favicons from storage.local and render Bookmarks Toolbar items
     const loadCachedFavicons = async () => {
       if (extApi && extApi.storage && extApi.storage.local) {
         try {
@@ -1388,19 +1528,38 @@
       }
     };
 
-    const loadAndRender = async () => {
-      await loadCachedFavicons();
-      if (!extApi || !extApi.bookmarks) {
-        renderToolbarBookmarks([], container, document);
-        return;
-      }
-      const children = await fetchToolbarChildren(extApi.bookmarks);
-      renderToolbarBookmarks(children, container, document);
-    };
+    const loadBookmarks = () =>
+      extApi && extApi.bookmarks ? fetchToolbarChildren(extApi.bookmarks) : Promise.resolve([]);
 
+    // Fetch theme, cached favicons, and bookmarks concurrently for fastest first paint
     attachInternalLinkHandlers(container, extApi, document);
 
-    await loadAndRender();
+    const [, , initialChildren] = await Promise.all([
+      syncTheme(),
+      loadCachedFavicons(),
+      loadBookmarks()
+    ]);
+
+    renderToolbarBookmarks(initialChildren, container, document);
+
+    // Subscribe to theme and OS color-scheme updates
+    if (
+      extApi &&
+      extApi.theme &&
+      extApi.theme.onUpdated &&
+      typeof extApi.theme.onUpdated.addListener === "function"
+    ) {
+      extApi.theme.onUpdated.addListener((updateInfo) => {
+        applyThemeToDocument(updateInfo && updateInfo.theme, document);
+      });
+    }
+
+    if (typeof window !== "undefined" && window.matchMedia) {
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      if (typeof mediaQuery.addEventListener === "function") {
+        mediaQuery.addEventListener("change", syncTheme);
+      }
+    }
 
     // Ask the background event page to sync open tabs and Places topSites favicons
     if (extApi && extApi.runtime && typeof extApi.runtime.sendMessage === "function") {
@@ -1426,7 +1585,11 @@
     }
 
     if (extApi && extApi.bookmarks) {
-      const scheduleLoadAndRender = createDebouncedLoader(loadAndRender);
+      const loadAndRenderBookmarks = async () => {
+        const children = await fetchToolbarChildren(extApi.bookmarks);
+        renderToolbarBookmarks(children, container, document);
+      };
+      const scheduleLoadAndRender = createDebouncedLoader(loadAndRenderBookmarks);
       const events = ["onCreated", "onRemoved", "onChanged", "onMoved", "onChildrenReordered"];
       for (const eventName of events) {
         if (

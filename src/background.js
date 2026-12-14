@@ -7,33 +7,36 @@
   const MAX_CACHE_BYTES = 3 * 1024 * 1024;
   const MAX_FAVICON_LENGTH = 256 * 1024;
 
-  function getOrigin(url) {
-    if (!url || typeof url !== "string") return null;
+  function parseUrlKeys(url) {
+    if (!url || typeof url !== "string") {
+      return { origin: null, canonicalHost: null };
+    }
     try {
       const parsed = new URL(url);
       if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        return parsed.origin;
+        return {
+          origin: parsed.origin,
+          canonicalHost: parsed.host.toLowerCase().replace(/^www\./, "")
+        };
       }
       if (parsed.protocol === "moz-extension:" && parsed.host) {
-        return `moz-extension://${parsed.host.toLowerCase()}`;
+        return {
+          origin: `moz-extension://${parsed.host.toLowerCase()}`,
+          canonicalHost: null
+        };
       }
     } catch (_) {
-      // ignore
+      // ignore invalid URLs
     }
-    return null;
+    return { origin: null, canonicalHost: null };
+  }
+
+  function getOrigin(url) {
+    return parseUrlKeys(url).origin;
   }
 
   function getCanonicalHost(url) {
-    if (!url || typeof url !== "string") return null;
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        return parsed.host.toLowerCase().replace(/^www\./, "");
-      }
-    } catch (_) {
-      // ignore
-    }
-    return null;
+    return parseUrlKeys(url).canonicalHost;
   }
 
   function isCacheableFaviconUrl(faviconUrl) {
@@ -49,20 +52,12 @@
       if (!item) continue;
       const url = item[urlKey];
       const faviconUrl = item[faviconKey];
-      const origin = getOrigin(url);
-      const canonicalHost = getCanonicalHost(url);
-      if (!origin || !isCacheableFaviconUrl(faviconUrl)) continue;
+      if (!isCacheableFaviconUrl(faviconUrl)) continue;
+      const { origin, canonicalHost } = parseUrlKeys(url);
+      if (!origin) continue;
       entries.push({ url, origin, canonicalHost, faviconUrl });
     }
     return entries;
-  }
-
-  function estimateMapBytes(map) {
-    let total = 0;
-    for (const [key, value] of Object.entries(map)) {
-      total += key.length + (typeof value === "string" ? value.length : 0);
-    }
-    return total;
   }
 
   function createFaviconStore(storageLocal, options = {}) {
@@ -75,6 +70,32 @@
         ? options.maxBytes
         : MAX_CACHE_BYTES;
     let writeQueue = Promise.resolve();
+    let cachedMap = null;
+    let cachedBytes = 0;
+
+    async function loadCache() {
+      if (cachedMap !== null) {
+        return cachedMap;
+      }
+      const data = await storageLocal.get(STORAGE_KEY);
+      const raw = (data && data[STORAGE_KEY]) || {};
+      const map = {};
+      let bytes = 0;
+      let pruned = false;
+
+      for (const [key, value] of Object.entries(raw)) {
+        if (isCacheableFaviconUrl(value)) {
+          map[key] = value;
+          bytes += key.length + value.length;
+        } else {
+          pruned = true;
+        }
+      }
+
+      cachedMap = map;
+      cachedBytes = bytes;
+      return { map, pruned };
+    }
 
     function enqueueSaveEntries(entries) {
       if (!storageLocal || !Array.isArray(entries) || entries.length === 0) {
@@ -83,15 +104,15 @@
 
       const task = async () => {
         try {
-          const data = await storageLocal.get(STORAGE_KEY);
-          const map = Object.assign({}, (data && data[STORAGE_KEY]) || {});
+          let map;
           let updated = false;
 
-          for (const [key, value] of Object.entries(map)) {
-            if (!isCacheableFaviconUrl(value)) {
-              delete map[key];
-              updated = true;
-            }
+          if (cachedMap === null) {
+            const loaded = await loadCache();
+            map = loaded.map;
+            updated = loaded.pruned;
+          } else {
+            map = cachedMap;
           }
 
           const touchKey = (key, value) => {
@@ -99,9 +120,11 @@
             const prev = map[key];
             if (prev === value) return;
             if (prev !== undefined) {
+              cachedBytes -= key.length + prev.length;
               delete map[key];
             }
             map[key] = value;
+            cachedBytes += key.length + value.length;
             updated = true;
           };
 
@@ -110,7 +133,8 @@
               continue;
             }
             touchKey(entry.origin, entry.faviconUrl);
-            const canonicalHost = entry.canonicalHost || getCanonicalHost(entry.url || entry.origin);
+            const canonicalHost =
+              entry.canonicalHost || getCanonicalHost(entry.url || entry.origin);
             if (canonicalHost) {
               touchKey(`host:${canonicalHost}`, entry.faviconUrl);
             }
@@ -118,24 +142,25 @@
 
           // Evict oldest keys first if cache exceeds entry or byte caps
           const keys = Object.keys(map);
-          let totalBytes = estimateMapBytes(map);
           let evictIndex = 0;
           while (
             evictIndex < keys.length &&
-            (keys.length - evictIndex > maxEntries || totalBytes > maxBytes)
+            (keys.length - evictIndex > maxEntries || cachedBytes > maxBytes)
           ) {
             const oldestKey = keys[evictIndex++];
             const val = map[oldestKey];
-            totalBytes -= oldestKey.length + (typeof val === "string" ? val.length : 0);
+            cachedBytes -= oldestKey.length + (typeof val === "string" ? val.length : 0);
             delete map[oldestKey];
             updated = true;
           }
 
           if (updated) {
-            await storageLocal.set({ [STORAGE_KEY]: map });
+            await storageLocal.set({ [STORAGE_KEY]: { ...map } });
           }
         } catch (_) {
-          // ignore storage errors
+          // Reset in-memory snapshot so the next write re-reads from storage
+          cachedMap = null;
+          cachedBytes = 0;
         }
       };
 
@@ -146,32 +171,44 @@
     return { enqueueSaveEntries };
   }
 
-  async function seedFaviconsFromTopSites(extApi, store) {
+  async function collectTopSitesFavicons(extApi) {
     if (!extApi || !extApi.topSites || typeof extApi.topSites.get !== "function") {
-      return;
+      return [];
     }
     try {
       const sites = await extApi.topSites.get({
         includeFavicon: true,
         limit: TOP_SITES_LIMIT
       });
-      const entries = extractFaviconEntries(sites, "url", "favicon");
-      await store.enqueueSaveEntries(entries);
+      return extractFaviconEntries(sites, "url", "favicon");
     } catch (_) {
-      // ignore topSites errors
+      return [];
+    }
+  }
+
+  async function collectOpenTabFavicons(extApi) {
+    if (!extApi || !extApi.tabs || typeof extApi.tabs.query !== "function") {
+      return [];
+    }
+    try {
+      const tabs = await extApi.tabs.query({});
+      return extractFaviconEntries(tabs, "url", "favIconUrl");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function seedFaviconsFromTopSites(extApi, store) {
+    const entries = await collectTopSitesFavicons(extApi);
+    if (entries.length > 0) {
+      await store.enqueueSaveEntries(entries);
     }
   }
 
   async function seedFaviconsFromOpenTabs(extApi, store) {
-    if (!extApi || !extApi.tabs || typeof extApi.tabs.query !== "function") {
-      return;
-    }
-    try {
-      const tabs = await extApi.tabs.query({});
-      const entries = extractFaviconEntries(tabs, "url", "favIconUrl");
+    const entries = await collectOpenTabFavicons(extApi);
+    if (entries.length > 0) {
       await store.enqueueSaveEntries(entries);
-    } catch (_) {
-      // ignore tabs query errors
     }
   }
 
@@ -189,11 +226,16 @@
     const pendingTabChecks = new Map();
 
     const store = createFaviconStore(extApi.storage.local);
-    const seedAll = () =>
-      Promise.all([
-        seedFaviconsFromTopSites(extApi, store),
-        seedFaviconsFromOpenTabs(extApi, store)
+    const seedAll = async () => {
+      const [topSitesEntries, openTabEntries] = await Promise.all([
+        collectTopSitesFavicons(extApi),
+        collectOpenTabFavicons(extApi)
       ]);
+      const combined = topSitesEntries.concat(openTabEntries);
+      if (combined.length > 0) {
+        await store.enqueueSaveEntries(combined);
+      }
+    };
 
     function captureTabFavicon(tab, overrideFaviconUrl) {
       if (!tab) return false;

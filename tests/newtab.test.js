@@ -844,3 +844,29 @@ test("attachInternalLinkHandlers intercepts internal links only and leaves web l
   assert.equal(getLinkOpenMode({ button: 0, ctrlKey: true }), "new-tab");
   assert.equal(getLinkOpenMode({ button: 0, shiftKey: true }), "new-window");
 });
+
+test("layoutMasonryColumns skips DOM rebuild when column distribution is unchanged", () => {
+  const { layoutMasonryColumns } = require("../src/newtab/newtab.js");
+  const doc = createFakeDocument();
+  const grid = doc.createElement("div");
+  grid.clientWidth = 900;
+
+  const folders = [
+    { id: "f1", title: "One", children: [{ id: "b1", title: "A", url: "https://a.example" }] },
+    { id: "f2", title: "Two", children: [{ id: "b2", title: "B", url: "https://b.example" }] }
+  ];
+  const cards = folders.map((f) => {
+    const c = doc.createElement("section");
+    c.offsetHeight = 100;
+    return c;
+  });
+
+  layoutMasonryColumns(grid, cards, folders, doc);
+  const firstCols = grid.children.slice();
+  assert.equal(firstCols.length, 2);
+
+  // Calling again with identical heights & width must preserve the exact column nodes
+  layoutMasonryColumns(grid, cards, folders, doc);
+  assert.equal(grid.children[0], firstCols[0]);
+  assert.equal(grid.children[1], firstCols[1]);
+});

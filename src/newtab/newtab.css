@@ -1,8 +1,8 @@
 :root {
   color-scheme: light dark;
 
-  /* Inherit from Firefox GNOME theme / userContent.css when present, else native Firefox Nova defaults */
-  /* Page background matches inactive tab / tab bar background; group background matches active tab background.
+  /* Inherit from Firefox GNOME theme / userContent.css when present, else native Firefox Nova defaults.
+     Page background matches inactive tab / tab bar background; group background matches active tab background.
      Avoid referencing --gnome-headerbar-background or --gnome-tabbar-background directly here because
      firefox-gnome-theme's userContent.css overrides --gnome-headerbar-background with !important on
      :root:-moz-window-inactive when the window is dragged or unfocused. */
@@ -11,7 +11,6 @@
     --tab-background-color-selected,
     var(--gnome-selected-color, var(--newtab-background-color-secondary, #ffffff))
   );
-  --nt-card-border: transparent;
   --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #1e1e20));
   --nt-text-muted: color-mix(in srgb, var(--nt-text) 65%, transparent);
   --nt-icon-fill: var(--gnome-toolbar-icon-fill, var(--nt-text));
@@ -19,7 +18,6 @@
   --nt-hover-bg: var(--gnome-hover-color, color-mix(in srgb, currentColor 7%, transparent));
   --nt-active-bg: var(--gnome-active-color, color-mix(in srgb, currentColor 16%, transparent));
   --nt-separator: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-  --nt-shadow: none;
   --nt-card-radius: var(--gnome-card-radius, var(--card-border-radius, var(--border-radius-large, var(--border-radius-medium, 16px))));
   --nt-item-radius: var(--gnome-button-radius, var(--button-border-radius, var(--border-radius-xlarge, 9999px)));
   --nt-scrollbar-thumb: color-mix(in srgb, currentColor 25%, transparent);
@@ -34,15 +32,7 @@
       --tab-background-color-selected,
       var(--gnome-selected-color, var(--newtab-background-color-secondary, #434347))
     );
-    --nt-card-border: transparent;
     --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #ffffff));
-    --nt-text-muted: color-mix(in srgb, var(--nt-text) 65%, transparent);
-    --nt-icon-fill: var(--gnome-toolbar-icon-fill, var(--nt-text));
-    --nt-accent: var(--gnome-accent, var(--color-accent-primary, AccentColor));
-    --nt-hover-bg: var(--gnome-hover-color, color-mix(in srgb, currentColor 7%, transparent));
-    --nt-active-bg: var(--gnome-active-color, color-mix(in srgb, currentColor 16%, transparent));
-    --nt-separator: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-    --nt-shadow: none;
     --nt-scrollbar-thumb: color-mix(in srgb, currentColor 28%, transparent);
   }
 }
@@ -54,15 +44,7 @@
     --tab-background-color-selected,
     var(--gnome-selected-color, var(--newtab-background-color-secondary, #434347))
   );
-  --nt-card-border: transparent;
   --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #ffffff));
-  --nt-text-muted: color-mix(in srgb, var(--nt-text) 65%, transparent);
-  --nt-icon-fill: var(--gnome-toolbar-icon-fill, var(--nt-text));
-  --nt-accent: var(--gnome-accent, var(--color-accent-primary, AccentColor));
-  --nt-hover-bg: var(--gnome-hover-color, color-mix(in srgb, currentColor 7%, transparent));
-  --nt-active-bg: var(--gnome-active-color, color-mix(in srgb, currentColor 16%, transparent));
-  --nt-separator: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-  --nt-shadow: none;
   --nt-scrollbar-thumb: color-mix(in srgb, currentColor 28%, transparent);
 }
 

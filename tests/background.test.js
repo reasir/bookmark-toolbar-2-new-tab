@@ -237,6 +237,42 @@ test("seedFaviconsFromOpenTabs batches all open tabs into a single storage write
   });
 });
 
+test("createFaviconStore caches storage snapshot in memory and avoids redundant storage reads on subsequent writes", async () => {
+  let getCalls = 0;
+  const state = {};
+  const storageLocal = {
+    async get(key) {
+      getCalls += 1;
+      return { [key]: state[key] };
+    },
+    async set(obj) {
+      Object.assign(state, obj);
+    }
+  };
+  const store = createFaviconStore(storageLocal);
+
+  await store.enqueueSaveEntries([
+    {
+      url: "https://a.example/",
+      origin: "https://a.example",
+      canonicalHost: "a.example",
+      faviconUrl: "data:image/png;base64,AAA"
+    }
+  ]);
+  await store.enqueueSaveEntries([
+    {
+      url: "https://b.example/",
+      origin: "https://b.example",
+      canonicalHost: "b.example",
+      faviconUrl: "data:image/png;base64,BBB"
+    }
+  ]);
+
+  assert.equal(getCalls, 1);
+  assert.equal(state[STORAGE_KEY]["https://a.example"], "data:image/png;base64,AAA");
+  assert.equal(state[STORAGE_KEY]["https://b.example"], "data:image/png;base64,BBB");
+});
+
 test("initBackground retries delayed favicon capture after complete and handles syncFavicons", async () => {
   const storageLocal = createMockStorage({}, { delayMs: 2 });
   let onUpdatedListener = null;
