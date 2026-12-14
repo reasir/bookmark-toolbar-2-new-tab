@@ -7,6 +7,7 @@
 
   const TOOLBAR_FOLDER_ID = "toolbar_____";
   const STORAGE_FAVICONS_KEY = "cachedFavicons";
+  const STORAGE_FOLDER_ID_KEY = "selectedFolderId";
   const MIN_COLUMN_WIDTH = 270;
   const COLUMN_GAP = 16;
   const BOOKMARK_EVENT_DEBOUNCE_MS = 50;
@@ -1334,7 +1335,7 @@
     if (rootItems.length === 0 && firstLevelFolders.length === 0) {
       const empty = doc.createElement("div");
       empty.className = "empty-state";
-      empty.textContent = "No bookmarks found in your Bookmarks Toolbar.";
+      empty.textContent = "No bookmarks found in the selected folder.";
       container.appendChild(empty);
       restoreScrollPosition(scrollState, container, doc);
       return;
@@ -1343,7 +1344,7 @@
     if (rootItems.length > 0) {
       const rootBar = doc.createElement("nav");
       rootBar.className = "root-links-bar";
-      rootBar.setAttribute("aria-label", "Bookmarks Toolbar Links");
+      rootBar.setAttribute("aria-label", "Root Bookmark Links");
       for (const item of rootItems) {
         rootBar.appendChild(createBookmarkLinkElement(item, doc, renderedLinks));
       }
@@ -1403,44 +1404,87 @@
   // =========================================================================
 
   /**
-   * Fetch Bookmarks Toolbar subtree from Firefox `browser.bookmarks` API.
+   * Fetch bookmark children for the given folder ID (defaulting to Bookmarks Toolbar)
+   * from Firefox `browser.bookmarks` API. Falls back to `toolbar_____` if a custom
+   * folder no longer exists.
    */
-  async function fetchToolbarChildren(bookmarksApi) {
+  async function fetchToolbarChildren(bookmarksApi, folderId = TOOLBAR_FOLDER_ID) {
     if (!bookmarksApi) return [];
 
+    const targetId =
+      typeof folderId === "string" && folderId.trim() ? folderId.trim() : TOOLBAR_FOLDER_ID;
+    const idsToTry =
+      targetId === TOOLBAR_FOLDER_ID ? [TOOLBAR_FOLDER_ID] : [targetId, TOOLBAR_FOLDER_ID];
+
     if (typeof bookmarksApi.getSubTree === "function") {
-      try {
-        const subTree = await bookmarksApi.getSubTree(TOOLBAR_FOLDER_ID);
-        if (Array.isArray(subTree) && subTree[0] && Array.isArray(subTree[0].children)) {
-          return subTree[0].children;
+      for (const id of idsToTry) {
+        try {
+          const subTree = await bookmarksApi.getSubTree(id);
+          if (Array.isArray(subTree) && subTree[0] && Array.isArray(subTree[0].children)) {
+            return subTree[0].children;
+          }
+        } catch (_) {
+          // Try fallback ID or getTree below
         }
-      } catch (_) {
-        // Fallback to getTree below
       }
     }
 
     if (typeof bookmarksApi.getTree === "function") {
       const tree = await bookmarksApi.getTree();
-      const queue = Array.isArray(tree) ? [...tree] : [];
-      let head = 0;
-      while (head < queue.length) {
-        const node = queue[head++];
-        if (!node) continue;
-        if (
-          node.id === TOOLBAR_FOLDER_ID ||
-          node.title === "Bookmarks Toolbar"
-        ) {
-          return Array.isArray(node.children) ? node.children : [];
-        }
-        if (Array.isArray(node.children)) {
-          for (let i = 0; i < node.children.length; i++) {
-            queue.push(node.children[i]);
+      const findInTree = (matchFn) => {
+        const queue = Array.isArray(tree) ? [...tree] : [];
+        let head = 0;
+        while (head < queue.length) {
+          const node = queue[head++];
+          if (!node) continue;
+          if (matchFn(node)) {
+            return Array.isArray(node.children) ? node.children : [];
+          }
+          if (Array.isArray(node.children)) {
+            for (let i = 0; i < node.children.length; i++) {
+              queue.push(node.children[i]);
+            }
           }
         }
+        return null;
+      };
+
+      if (targetId !== TOOLBAR_FOLDER_ID) {
+        const customChildren = findInTree((node) => node.id === targetId);
+        if (customChildren !== null) {
+          return customChildren;
+        }
+      }
+
+      const toolbarChildren = findInTree(
+        (node) => node.id === TOOLBAR_FOLDER_ID || node.title === "Bookmarks Toolbar"
+      );
+      if (toolbarChildren !== null) {
+        return toolbarChildren;
       }
     }
 
     return [];
+  }
+
+  /**
+   * Read the user's selected bookmark folder ID from `browser.storage.local`,
+   * falling back to `TOOLBAR_FOLDER_ID` (`toolbar_____`).
+   */
+  async function getSelectedFolderId(storageLocal) {
+    if (!storageLocal || typeof storageLocal.get !== "function") {
+      return TOOLBAR_FOLDER_ID;
+    }
+    try {
+      const data = await storageLocal.get(STORAGE_FOLDER_ID_KEY);
+      const id = data && data[STORAGE_FOLDER_ID_KEY];
+      if (typeof id === "string" && id.trim()) {
+        return id.trim();
+      }
+    } catch (_) {
+      // fall back to default
+    }
+    return TOOLBAR_FOLDER_ID;
   }
 
   /**
@@ -1517,30 +1561,46 @@
       applyThemeToDocument(null, document);
     };
 
-    const loadCachedFavicons = async () => {
+    let selectedFolderId = TOOLBAR_FOLDER_ID;
+
+    const loadStorageState = async () => {
       if (extApi && extApi.storage && extApi.storage.local) {
         try {
-          const data = await extApi.storage.local.get(STORAGE_FAVICONS_KEY);
+          const data = await extApi.storage.local.get([
+            STORAGE_FAVICONS_KEY,
+            STORAGE_FOLDER_ID_KEY
+          ]);
           cachedFaviconsMap = (data && data[STORAGE_FAVICONS_KEY]) || {};
+          const storedId = data && data[STORAGE_FOLDER_ID_KEY];
+          selectedFolderId =
+            typeof storedId === "string" && storedId.trim()
+              ? storedId.trim()
+              : TOOLBAR_FOLDER_ID;
         } catch (_) {
           cachedFaviconsMap = {};
+          selectedFolderId = TOOLBAR_FOLDER_ID;
         }
       }
     };
 
     const loadBookmarks = () =>
-      extApi && extApi.bookmarks ? fetchToolbarChildren(extApi.bookmarks) : Promise.resolve([]);
+      extApi && extApi.bookmarks
+        ? fetchToolbarChildren(extApi.bookmarks, selectedFolderId)
+        : Promise.resolve([]);
 
-    // Fetch theme, cached favicons, and bookmarks concurrently for fastest first paint
+    // Fetch theme and storage (favicons + selected folder) first, then load bookmarks
     attachInternalLinkHandlers(container, extApi, document);
 
-    const [, , initialChildren] = await Promise.all([
-      syncTheme(),
-      loadCachedFavicons(),
-      loadBookmarks()
-    ]);
+    await Promise.all([syncTheme(), loadStorageState()]);
+    const initialChildren = await loadBookmarks();
 
     renderToolbarBookmarks(initialChildren, container, document);
+
+    const loadAndRenderBookmarks = async () => {
+      const children = await loadBookmarks();
+      renderToolbarBookmarks(children, container, document);
+    };
+    const scheduleLoadAndRender = createDebouncedLoader(loadAndRenderBookmarks);
 
     // Subscribe to theme and OS color-scheme updates
     if (
@@ -1577,19 +1637,23 @@
       typeof extApi.storage.onChanged.addListener === "function"
     ) {
       extApi.storage.onChanged.addListener((changes, area) => {
-        if (area === "local" && changes[STORAGE_FAVICONS_KEY]) {
+        if (area !== "local") return;
+        if (changes[STORAGE_FAVICONS_KEY]) {
           cachedFaviconsMap = changes[STORAGE_FAVICONS_KEY].newValue || {};
           updateRenderedFavicons(container, document, cachedFaviconsMap);
+        }
+        if (changes[STORAGE_FOLDER_ID_KEY]) {
+          const nextId = changes[STORAGE_FOLDER_ID_KEY].newValue;
+          selectedFolderId =
+            typeof nextId === "string" && nextId.trim()
+              ? nextId.trim()
+              : TOOLBAR_FOLDER_ID;
+          loadAndRenderBookmarks();
         }
       });
     }
 
     if (extApi && extApi.bookmarks) {
-      const loadAndRenderBookmarks = async () => {
-        const children = await fetchToolbarChildren(extApi.bookmarks);
-        renderToolbarBookmarks(children, container, document);
-      };
-      const scheduleLoadAndRender = createDebouncedLoader(loadAndRenderBookmarks);
       const events = ["onCreated", "onRemoved", "onChanged", "onMoved", "onChildrenReordered"];
       for (const eventName of events) {
         if (
@@ -1623,6 +1687,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       TOOLBAR_FOLDER_ID,
+      STORAGE_FOLDER_ID_KEY,
       GNOME_FOLDER_ICON_MASK,
       FIREFOX_FOLDER_ICON_MASK,
       parseColorToRgb,
@@ -1639,6 +1704,7 @@
       renderToolbarBookmarks,
       updateRenderedFavicons,
       fetchToolbarChildren,
+      getSelectedFolderId,
       createDebouncedLoader,
       isInternalBookmarkUrl,
       getLinkOpenMode,

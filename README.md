@@ -1,16 +1,16 @@
-# Bookmark Toolbar 2 New Tab
+# Bookmarks Folder 2 New Tab
 
 ![logo](./src/icons/icon-banner.svg)
 
-A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact and expanded view of your **Bookmarks Toolbar** links and folders.
+A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact and expanded view of your chosen bookmarks folder (defaulting to **Bookmarks Toolbar**).
 Supports unofficial community GNOME theme.
 Requires Firefox / Firefox-based browser version **142.0** or newer.
 
 ## Installation
 
-Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/):
+Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/firefox/addon/bookmarks-folder-2-new-tab/):
 
-<a href="https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/">
+<a href="https://addons.mozilla.org/en-US/firefox/addon/bookmarks-folder-2-new-tab/">
   <img src="https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg" alt="Get the Add-on for Firefox" width="172" />
 </a>
 
@@ -27,9 +27,10 @@ Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/f
 ## Features
 
 ### Bookmarks & Organization
-- **Read-Only Bookmarks Toolbar View**: Reads exclusively from Firefox's Bookmarks Toolbar (`toolbar_____`) without ever modifying, moving, or deleting your bookmarks.
-- **Live Sync**: Automatically updates the New Tab page whenever bookmarks or folders are created, removed, edited, moved, or reordered.
-- **Direct Root Links Bar**: Bookmarks placed directly at the root of your Bookmarks Toolbar are displayed in a horizontal wrapping bar at the top of the page.
+- **Customizable Bookmark Folder**: Displays Firefox's **Bookmarks Toolbar** (`toolbar_____`) by default, and lets you choose any bookmark folder (including **Bookmarks Menu**, **Other Bookmarks**, or any nested subfolder) from the extension's **Preferences** tab in Firefox's Add-ons Manager (`about:addons`).
+- **Read-Only Access**: Reads bookmarks without ever modifying, moving, or deleting them.
+- **Live Sync**: Automatically updates the New Tab page whenever bookmarks or folders are created, removed, edited, moved, or reordered, or when you change the selected folder in Preferences.
+- **Direct Root Links Bar**: Bookmarks placed directly at the root of the selected folder are displayed in a horizontal wrapping bar at the top of the page.
 - **Always-Expanded First-Level Folders**: Top-level folders are rendered as titled cards so your primary categories are immediately accessible without extra clicks.
 - **Collapsible Sub-Directories**: Nested folders (2nd level and deeper) start collapsed by default and can be expanded or collapsed on click.
 
@@ -62,7 +63,7 @@ Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/f
 | `theme`     | Read your active Firefox theme colors and react to theme updates.                                                                                     |
 | `tabs`      | Read Firefox's already-loaded `tab.favIconUrl` for open/visited tabs so favicons can be displayed without network requests.                           |
 | `topSites`  | Seed favicons on fresh install/startup from Firefox's local Places favicon cache (`topSites.get({ includeFavicon: true })`) without network requests. |
-| `storage`   | Cache captured tab favicons locally in `browser.storage.local`.                                                                                       |
+| `storage`   | Store your selected bookmark folder preference and cache captured tab favicons locally in `browser.storage.local`.                                    |
 
 Data collection is explicitly declared as `none` in [`src/manifest.json`](./src/manifest.json).
 
@@ -75,8 +76,8 @@ Building:
 
 ```bash
 # Clone this repository
-git clone https://github.com/reasir/bookmark-toolbar-2-new-tab.git
-cd bookmark-toolbar-2-new-tab
+git clone https://github.com/reasir/bookmarks-folder-2-new-tab.git
+cd bookmarks-folder-2-new-tab
 
 # Install development dependencies (web-ext)
 npm install
@@ -87,7 +88,7 @@ npm test
 # Lint the WebExtension
 npm run lint
 
-# Build the installable '.xpi' package into 'dist/bookmark-toolbar-2-new-tab.xpi'
+# Build the installable '.xpi' package into 'dist/bookmarks-folder-2-new-tab.xpi'
 npm run build
 ```
 

@@ -1,13 +1,13 @@
 # AGENTS.md — Project Requirements & Design Guidelines
 
-This document captures the user's requirements, design decisions, and constraints for the **Bookmark Toolbar 2 New Tab** extension. Any agent or developer working on this repository must preserve these behaviors.
+This document captures the user's requirements, design decisions, and constraints for the **Bookmarks Folder 2 New Tab** extension. Any agent or developer working on this repository must preserve these behaviors.
 
 ---
 
 ## 1. Core Goal & Deliverable
 
 - **Purpose**: A Firefox WebExtension (Manifest V3) that overrides the **New Tab** page (`chrome_url_overrides.newtab`) to display the user's **Bookmarks Toolbar** (`toolbar_____`) bookmarks and folders.
-- **Output Artifact**: Build an installable `.xpi` package at `dist/bookmark-toolbar-2-new-tab.xpi` via `npm run build` (`web-ext`). The user handles browser installation manually.
+- **Output Artifact**: Build an installable `.xpi` package at `dist/bookmarks-folder-2-new-tab.xpi` via `npm run build` (`web-ext`). The user handles browser installation manually.
 - **Tech Stack**: Lightweight Vanilla JS/CSS/HTML (`src/`) with `web-ext` for linting/building and `node --test` (`tests/`) for unit testing.
 
 ---
@@ -15,7 +15,8 @@ This document captures the user's requirements, design decisions, and constraint
 ## 2. Bookmarks Behavior
 
 - **Read-Only Access**:
-  - Read bookmarks exclusively from the Firefox **Bookmarks Toolbar** directory (`toolbar_____`).
+  - Read bookmarks from the user-selected bookmark folder stored in `browser.storage.local` (`selectedFolderId`), defaulting to Firefox's **Bookmarks Toolbar** (`toolbar_____`) and falling back to `toolbar_____` if the selected folder is removed.
+  - Provide a folder picker in the extension's **Preferences** tab (`options_ui` -> `src/options/options.html`) on `about:addons` listing all bookmark folders.
   - **Never delete, move, or modify** the user's bookmarks in Firefox.
 - **Live Sync**:
   - Automatically re-render when bookmarks are created, removed, changed, moved, or reordered (`browser.bookmarks.onCreated`, `onRemoved`, `onChanged`, `onMoved`, `onChildrenReordered`).
@@ -75,4 +76,4 @@ This document captures the user's requirements, design decisions, and constraint
 
 - `npm test` — Run unit tests (`node --test tests/*.test.js`).
 - `npm run lint` — Validate extension manifest and source with `web-ext lint`.
-- `npm run build` — Package the extension into `dist/bookmark-toolbar-2-new-tab.xpi`.
+- `npm run build` — Package the extension into `dist/bookmarks-folder-2-new-tab.xpi`.

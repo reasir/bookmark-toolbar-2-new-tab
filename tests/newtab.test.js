@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   TOOLBAR_FOLDER_ID,
+  STORAGE_FOLDER_ID_KEY,
   GNOME_FOLDER_ICON_MASK,
   FIREFOX_FOLDER_ICON_MASK,
   parseColorToRgb,
@@ -15,6 +16,7 @@ const {
   getNodeType,
   partitionToolbarChildren,
   fetchToolbarChildren,
+  getSelectedFolderId,
   renderToolbarBookmarks,
   updateRenderedFavicons,
   createDebouncedLoader,
@@ -370,24 +372,66 @@ test("renderToolbarBookmarks renders first-level folders expanded as titles and 
   assert.ok(summaries[0].textContent.includes("Nested Subfolder"));
 });
 
-test("fetchToolbarChildren queries toolbar_____ subtree", async () => {
-  let requestedId = null;
+test("fetchToolbarChildren queries selected folder and falls back to toolbar_____ when missing", async () => {
+  const requestedIds = [];
   const mockApi = {
     async getSubTree(id) {
-      requestedId = id;
+      requestedIds.push(id);
+      if (id === "custom_folder_1") {
+        return [
+          {
+            id: "custom_folder_1",
+            children: [{ id: "c1", title: "Custom Item", url: "https://custom.example" }]
+          }
+        ];
+      }
+      if (id === "deleted_folder") {
+        throw new Error("Bookmark not found");
+      }
       return [
         {
           id: TOOLBAR_FOLDER_ID,
-          children: [{ id: "1", title: "Item 1", url: "https://example.org" }]
+          children: [{ id: "1", title: "Toolbar Item", url: "https://example.org" }]
         }
       ];
     }
   };
 
-  const children = await fetchToolbarChildren(mockApi);
-  assert.equal(requestedId, "toolbar_____");
-  assert.equal(children.length, 1);
-  assert.equal(children[0].title, "Item 1");
+  // Default queries toolbar_____
+  const defaultChildren = await fetchToolbarChildren(mockApi);
+  assert.equal(defaultChildren.length, 1);
+  assert.equal(defaultChildren[0].title, "Toolbar Item");
+
+  // Custom folder ID queries that folder
+  const customChildren = await fetchToolbarChildren(mockApi, "custom_folder_1");
+  assert.equal(customChildren.length, 1);
+  assert.equal(customChildren[0].title, "Custom Item");
+
+  // Deleted/missing custom folder falls back to toolbar_____
+  const fallbackChildren = await fetchToolbarChildren(mockApi, "deleted_folder");
+  assert.equal(fallbackChildren.length, 1);
+  assert.equal(fallbackChildren[0].title, "Toolbar Item");
+  assert.deepEqual(requestedIds, [
+    "toolbar_____",
+    "custom_folder_1",
+    "deleted_folder",
+    "toolbar_____"
+  ]);
+
+  // getSelectedFolderId returns stored folder ID or defaults to toolbar_____
+  const storedCustom = await getSelectedFolderId({
+    async get() {
+      return { [STORAGE_FOLDER_ID_KEY]: "menu________" };
+    }
+  });
+  assert.equal(storedCustom, "menu________");
+
+  const storedDefault = await getSelectedFolderId({
+    async get() {
+      return {};
+    }
+  });
+  assert.equal(storedDefault, TOOLBAR_FOLDER_ID);
 });
 
 test("renderToolbarBookmarks packs subsequent folders under shorter upper folders (masonry columns)", () => {
