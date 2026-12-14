@@ -4,6 +4,16 @@
 
 A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact, theme-aware view of your **Bookmarks Toolbar** links and folders.
 
+## Screenshots
+
+| Nova (default) light | Nova (default) dark |
+| --- | --- |
+| ![Nova (default) light](./src/screenshots/screenshot-1-nova-light.png) | ![Nova (default) dark](./src/screenshots/screenshot-2-nova-dark.png) |
+
+| GNOME (unofficial community theme) light | GNOME (unofficial community theme) dark |
+| --- | --- |
+| ![GNOME (unofficial community theme) light](./src/screenshots/screenshot-3-gnome-light.png) | ![GNOME (unofficial community theme) dark](./src/screenshots/screenshot-4-gnome-dark.png) |
+
 ## Features
 
 ### Bookmarks & Organization
