@@ -10,6 +10,7 @@ const {
   parseColorToRgb,
   resolveThemeVariables,
   detectThemeRadii,
+  applyThemeToDocument,
   getFaviconUrl,
   getNodeType,
   partitionToolbarChildren,
@@ -70,6 +71,10 @@ class FakeElement {
     return this.attributes[name];
   }
 
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
+
   appendChild(child) {
     this.children.push(child);
     return child;
@@ -120,7 +125,26 @@ test("parseColorToRgb parses hex and rgb strings", () => {
   assert.equal(parseColorToRgb(null), null);
 });
 
-test("resolveThemeVariables detects dark/light scheme and maps Firefox theme colors", () => {
+test("resolveThemeVariables detects dark/light scheme and maps Firefox theme colors (inactive tab -> page bg, active tab -> card bg)", () => {
+  // 1. Theme with explicit frame (inactive tab bg) and tab_selected (active tab bg)
+  const darkThemeWithTabs = {
+    colors: {
+      frame: "#18181b",
+      tab_selected: "#2e2e34",
+      tab_text: "#fbfbfe",
+      ntp_background: "#000000",
+      toolbar: "#222226",
+      toolbar_field_border_focus: "#00ddff"
+    }
+  };
+  const resolvedTabs = resolveThemeVariables(darkThemeWithTabs, false);
+  assert.equal(resolvedTabs.scheme, "dark");
+  assert.equal(resolvedTabs.vars["--nt-bg"], "#18181b");
+  assert.equal(resolvedTabs.vars["--nt-card-bg"], "#2e2e34");
+  assert.equal(resolvedTabs.vars["--nt-text"], "#fbfbfe");
+  assert.equal(resolvedTabs.vars["--nt-accent"], "#00ddff");
+
+  // 2. Theme where active tab falls back to toolbar and inactive tab falls back to ntp_background
   const darkTheme = {
     colors: {
       ntp_background: "#1c1b22",
@@ -136,15 +160,18 @@ test("resolveThemeVariables detects dark/light scheme and maps Firefox theme col
   assert.equal(resolvedDark.vars["--nt-text"], "#fbfbfe");
   assert.equal(resolvedDark.vars["--nt-accent"], "#00ddff");
 
+  // 3. Light theme with frame and translucent toolbar (composited over frame)
   const lightTheme = {
     colors: {
       frame: "#f0f0f4",
+      toolbar: "rgba(255, 255, 255, 0.5)",
       toolbar_text: "#15141a"
     }
   };
   const resolvedLight = resolveThemeVariables(lightTheme, true);
   assert.equal(resolvedLight.scheme, "light");
   assert.equal(resolvedLight.vars["--nt-bg"], "#f0f0f4");
+  assert.equal(resolvedLight.vars["--nt-card-bg"], "rgb(248, 248, 250)");
   assert.equal(resolvedLight.vars["--nt-text"], "#15141a");
 });
 
@@ -179,6 +206,41 @@ test("detectThemeRadii auto-detects custom GNOME theme radii/icons or uses Firef
   assert.equal(novaRadii["--nt-item-radius"], "9999px");
   assert.equal(novaRadii["--nt-folder-icon-mask"], FIREFOX_FOLDER_ICON_MASK);
   assert.notEqual(GNOME_FOLDER_ICON_MASK, FIREFOX_FOLDER_ICON_MASK);
+
+  // 3. applyThemeToDocument sets static GNOME tabbar & active-tab colors (unaffected by :-moz-window-inactive)
+  const gnomeLightWin = {
+    matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({
+      getPropertyValue(prop) {
+        if (prop === "--gnome-window-background") return "#fafafb";
+        if (prop === "--gnome-card-radius") return "12px";
+        return "";
+      }
+    })
+  };
+  applyThemeToDocument(null, doc, gnomeLightWin);
+  assert.equal(doc.documentElement.style.props["--nt-bg"], "#ffffff");
+  assert.equal(
+    doc.documentElement.style.props["--nt-card-bg"],
+    "color-mix(in srgb, currentColor 10%, #ffffff)"
+  );
+
+  const gnomeDarkWin = {
+    matchMedia: () => ({ matches: true }),
+    getComputedStyle: () => ({
+      getPropertyValue(prop) {
+        if (prop === "--gnome-window-background") return "#222226";
+        if (prop === "--gnome-card-radius") return "12px";
+        return "";
+      }
+    })
+  };
+  applyThemeToDocument(null, doc, gnomeDarkWin);
+  assert.equal(doc.documentElement.style.props["--nt-bg"], "#2e2e32");
+  assert.equal(
+    doc.documentElement.style.props["--nt-card-bg"],
+    "color-mix(in srgb, currentColor 10%, #2e2e32)"
+  );
 });
 
 test("getFaviconUrl resolves cached Firefox favicons by exact URL, origin, or canonical host without network requests", () => {

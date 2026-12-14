@@ -40,9 +40,18 @@
    * Parse CSS color string (hex, rgb/rgba) into [r, g, b] (0-255) or null.
    */
   function parseColorToRgb(color) {
+    const rgba = parseColorToRgba(color);
+    return rgba ? [rgba[0], rgba[1], rgba[2]] : null;
+  }
+
+  /**
+   * Parse CSS color string (hex, rgb/rgba) into [r, g, b, a] (0-255, a: 0-1) or null.
+   */
+  function parseColorToRgba(color) {
     if (!color) return null;
     if (Array.isArray(color) && color.length >= 3) {
-      return [Number(color[0]), Number(color[1]), Number(color[2])];
+      const a = color.length >= 4 && color[3] !== undefined ? Number(color[3]) : 1;
+      return [Number(color[0]), Number(color[1]), Number(color[2]), a];
     }
     if (typeof color !== "string") return null;
     const str = color.trim().toLowerCase();
@@ -50,32 +59,60 @@
     if (str.startsWith("#")) {
       const hex = str.slice(1);
       if (hex.length === 3 || hex.length === 4) {
+        const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
         return [
           parseInt(hex[0] + hex[0], 16),
           parseInt(hex[1] + hex[1], 16),
-          parseInt(hex[2] + hex[2], 16)
+          parseInt(hex[2] + hex[2], 16),
+          a
         ];
       }
       if (hex.length === 6 || hex.length === 8) {
+        const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
         return [
           parseInt(hex.slice(0, 2), 16),
           parseInt(hex.slice(2, 4), 16),
-          parseInt(hex.slice(4, 6), 16)
+          parseInt(hex.slice(4, 6), 16),
+          a
         ];
       }
     }
 
     const rgbMatch = str.match(
-      /^rgba?\(\s*(\d+)\s*[\s,]\s*(\d+)\s*[\s,]\s*(\d+)/
+      /^rgba?\(\s*(\d+)\s*[\s,]\s*(\d+)\s*[\s,]\s*(\d+)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)/
     );
     if (rgbMatch) {
+      let a = 1;
+      if (rgbMatch[4] !== undefined) {
+        a = rgbMatch[4].endsWith("%")
+          ? parseFloat(rgbMatch[4]) / 100
+          : parseFloat(rgbMatch[4]);
+      }
       return [
         Number(rgbMatch[1]),
         Number(rgbMatch[2]),
-        Number(rgbMatch[3])
+        Number(rgbMatch[3]),
+        Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1
       ];
     }
     return null;
+  }
+
+  /**
+   * Composite a potentially translucent foreground color over an opaque background color.
+   */
+  function compositeOverBackground(fgColor, bgColor) {
+    if (!fgColor) return null;
+    const fg = parseColorToRgba(fgColor);
+    const bg = parseColorToRgb(bgColor);
+    if (fg && bg && fg[3] < 1) {
+      const a = fg[3];
+      const r = Math.round(fg[0] * a + bg[0] * (1 - a));
+      const g = Math.round(fg[1] * a + bg[1] * (1 - a));
+      const b = Math.round(fg[2] * a + bg[2] * (1 - a));
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+    return fgColor;
   }
 
   /**
@@ -112,15 +149,21 @@
     const colors = (theme && theme.colors) || {};
     const properties = (theme && theme.properties) || {};
 
+    // Inactive tab background: in Firefox, inactive tabs have a transparent background
+    // sitting on the tab bar / toolbox frame (`frame` / `frame_inactive`), falling back to `ntp_background` or `toolbar`.
     const bgColor = toCssColor(
-      colors.ntp_background || colors.frame || colors.toolbar
+      colors.frame || colors.frame_inactive || colors.ntp_background || colors.toolbar
     );
-    const cardBgColor = toCssColor(
-      colors.ntp_card_background || colors.popup || colors.toolbar
+    // Active tab background: in Firefox, the selected tab uses `tab_selected`,
+    // falling back to `toolbar`, `ntp_card_background`, or `popup`.
+    const rawCardBgColor = toCssColor(
+      colors.tab_selected || colors.toolbar || colors.ntp_card_background || colors.popup
     );
+    const cardBgColor = compositeOverBackground(rawCardBgColor, bgColor);
     const textColor = toCssColor(
-      colors.ntp_text ||
+      colors.tab_text ||
         colors.toolbar_text ||
+        colors.ntp_text ||
         colors.bookmark_text ||
         colors.tab_background_text ||
         colors.popup_text
@@ -130,9 +173,6 @@
         colors.tab_line ||
         colors.icons_attention ||
         colors.popup_highlight
-    );
-    const borderColor = toCssColor(
-      colors.popup_border || colors.toolbar_field_border
     );
 
     let scheme = null;
@@ -197,13 +237,8 @@
         vars["--nt-hover-bg"] = `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, ${isDark ? 0.1 : 0.07})`;
         vars["--nt-active-bg"] = `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, ${isDark ? 0.16 : 0.12})`;
         vars["--nt-separator"] = `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, 0.12)`;
-        vars["--nt-card-border"] =
-          borderColor ||
-          `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, 0.14)`;
         vars["--nt-scrollbar-thumb"] = `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, 0.28)`;
       }
-    } else if (borderColor) {
-      vars["--nt-card-border"] = borderColor;
     }
 
     if (iconColor) {
@@ -288,18 +323,16 @@
   /**
    * Apply resolved theme variables to a document root element.
    */
-  function applyThemeToDocument(theme, doc = document) {
+  function applyThemeToDocument(theme, doc = document, win = typeof window !== "undefined" ? window : null) {
     if (!doc || !doc.documentElement) return;
     const root = doc.documentElement;
-    const prefersDark =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const prefersDark = Boolean(
+      win && win.matchMedia && win.matchMedia("(prefers-color-scheme: dark)").matches
+    );
 
     const managedProps = [
       "--nt-bg",
       "--nt-card-bg",
-      "--nt-card-border",
       "--nt-text",
       "--nt-text-muted",
       "--nt-icon-fill",
@@ -317,8 +350,43 @@
     }
 
     const { scheme, vars } = resolveThemeVariables(theme, prefersDark);
-    const detectedRadii = detectThemeRadii(doc);
+    const detectedRadii = detectThemeRadii(doc, win);
     root.setAttribute("data-theme-scheme", scheme);
+
+    // When `firefox-gnome-theme` is installed and no explicit browser.theme frame/tab
+    // colors override it, set static GNOME tabbar (inactive tab) and active-tab colors.
+    // Using static colors avoids referencing `--gnome-headerbar-background`, which
+    // `firefox-gnome-theme`'s userContent.css overrides with `!important` on
+    // `:root:-moz-window-inactive` whenever the window is dragged or unfocused.
+    if (win && typeof win.getComputedStyle === "function" && (!vars["--nt-bg"] || !vars["--nt-card-bg"])) {
+      const style = win.getComputedStyle(root);
+      const readVar = (name) => (style && typeof style.getPropertyValue === "function" ? style.getPropertyValue(name).trim() : "");
+      const isGnomeTheme = Boolean(
+        readVar("--gnome-icon-folder-symbolic") ||
+          readVar("--gnome-card-radius") ||
+          readVar("--gnome-button-radius") ||
+          readVar("--gnome-window-background") ||
+          readVar("--gnome-card-background")
+      );
+      if (isGnomeTheme) {
+        const isDark = scheme === "dark";
+        const winBg = readVar("--gnome-window-background").toLowerCase();
+        const isOledBlack = isDark && (winBg === "#000000" || winBg === "#000" || winBg === "rgb(0, 0, 0)");
+        const gnomeTabbarBg = isDark ? (isOledBlack ? "#000000" : "#2e2e32") : "#ffffff";
+        const gnomeActiveTabBg = isDark
+          ? isOledBlack
+            ? "#191918"
+            : `color-mix(in srgb, currentColor 10%, ${gnomeTabbarBg})`
+          : `color-mix(in srgb, currentColor 10%, ${gnomeTabbarBg})`;
+        if (!vars["--nt-bg"]) {
+          vars["--nt-bg"] = gnomeTabbarBg;
+        }
+        if (!vars["--nt-card-bg"]) {
+          vars["--nt-card-bg"] = gnomeActiveTabBg;
+        }
+      }
+    }
+
     for (const [key, value] of Object.entries({ ...vars, ...detectedRadii })) {
       root.style.setProperty(key, value);
     }

@@ -2,17 +2,24 @@
   color-scheme: light dark;
 
   /* Inherit from Firefox GNOME theme / userContent.css when present, else native Firefox Nova defaults */
-  --nt-bg: var(--gnome-window-background, var(--newtab-background-color, var(--background-color-canvas, #fafafb)));
-  --nt-card-bg: var(--gnome-card-background, var(--newtab-background-color-secondary, #ffffff));
-  --nt-card-border: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-  --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #2f2f2f));
+  /* Page background matches inactive tab / tab bar background; group background matches active tab background.
+     Avoid referencing --gnome-headerbar-background or --gnome-tabbar-background directly here because
+     firefox-gnome-theme's userContent.css overrides --gnome-headerbar-background with !important on
+     :root:-moz-window-inactive when the window is dragged or unfocused. */
+  --nt-bg: var(--newtab-background-color, #ebebed);
+  --nt-card-bg: var(
+    --tab-background-color-selected,
+    var(--gnome-selected-color, var(--newtab-background-color-secondary, #ffffff))
+  );
+  --nt-card-border: transparent;
+  --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #1e1e20));
   --nt-text-muted: color-mix(in srgb, var(--nt-text) 65%, transparent);
   --nt-icon-fill: var(--gnome-toolbar-icon-fill, var(--nt-text));
   --nt-accent: var(--gnome-accent, var(--color-accent-primary, AccentColor));
   --nt-hover-bg: var(--gnome-hover-color, color-mix(in srgb, currentColor 7%, transparent));
   --nt-active-bg: var(--gnome-active-color, color-mix(in srgb, currentColor 16%, transparent));
   --nt-separator: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-  --nt-shadow: 0 0 0 1px var(--gnome-card-shade-color, rgba(0, 0, 6, 0.07));
+  --nt-shadow: none;
   --nt-card-radius: var(--gnome-card-radius, var(--card-border-radius, var(--border-radius-large, var(--border-radius-medium, 16px))));
   --nt-item-radius: var(--gnome-button-radius, var(--button-border-radius, var(--border-radius-xlarge, 9999px)));
   --nt-scrollbar-thumb: color-mix(in srgb, currentColor 25%, transparent);
@@ -22,9 +29,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme-scheme="light"]) {
-    --nt-bg: var(--gnome-window-background, var(--newtab-background-color, var(--background-color-canvas, #222226)));
-    --nt-card-bg: var(--gnome-card-background, rgba(255, 255, 255, 0.08));
-    --nt-card-border: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
+    --nt-bg: var(--newtab-background-color, #2e2e32);
+    --nt-card-bg: var(
+      --tab-background-color-selected,
+      var(--gnome-selected-color, var(--newtab-background-color-secondary, #434347))
+    );
+    --nt-card-border: transparent;
     --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #ffffff));
     --nt-text-muted: color-mix(in srgb, var(--nt-text) 65%, transparent);
     --nt-icon-fill: var(--gnome-toolbar-icon-fill, var(--nt-text));
@@ -32,16 +42,19 @@
     --nt-hover-bg: var(--gnome-hover-color, color-mix(in srgb, currentColor 7%, transparent));
     --nt-active-bg: var(--gnome-active-color, color-mix(in srgb, currentColor 16%, transparent));
     --nt-separator: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-    --nt-shadow: 0 0 0 1px var(--gnome-card-shade-color, rgba(0, 0, 6, 0.36));
+    --nt-shadow: none;
     --nt-scrollbar-thumb: color-mix(in srgb, currentColor 28%, transparent);
   }
 }
 
 :root[data-theme-scheme="dark"] {
   color-scheme: dark;
-  --nt-bg: var(--gnome-window-background, var(--newtab-background-color, var(--background-color-canvas, #222226)));
-  --nt-card-bg: var(--gnome-card-background, rgba(255, 255, 255, 0.08));
-  --nt-card-border: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
+  --nt-bg: var(--newtab-background-color, #2e2e32);
+  --nt-card-bg: var(
+    --tab-background-color-selected,
+    var(--gnome-selected-color, var(--newtab-background-color-secondary, #434347))
+  );
+  --nt-card-border: transparent;
   --nt-text: var(--gnome-window-color, var(--newtab-text-primary-color, #ffffff));
   --nt-text-muted: color-mix(in srgb, var(--nt-text) 65%, transparent);
   --nt-icon-fill: var(--gnome-toolbar-icon-fill, var(--nt-text));
@@ -49,7 +62,7 @@
   --nt-hover-bg: var(--gnome-hover-color, color-mix(in srgb, currentColor 7%, transparent));
   --nt-active-bg: var(--gnome-active-color, color-mix(in srgb, currentColor 16%, transparent));
   --nt-separator: var(--gnome-border-color, color-mix(in srgb, currentColor 15%, transparent));
-  --nt-shadow: 0 0 0 1px var(--gnome-card-shade-color, rgba(0, 0, 6, 0.36));
+  --nt-shadow: none;
   --nt-scrollbar-thumb: color-mix(in srgb, currentColor 28%, transparent);
 }
 
@@ -101,9 +114,8 @@ body {
   gap: 6px 10px;
   padding: 12px 16px;
   background-color: var(--nt-card-bg);
-  border: 1px solid var(--nt-card-border);
+  border: none;
   border-radius: var(--nt-card-radius);
-  box-shadow: var(--nt-shadow);
 }
 
 .root-links-bar .bookmark-link {
@@ -131,9 +143,8 @@ body {
 /* First-level folder card (always expanded, title header) */
 .folder-card {
   background-color: var(--nt-card-bg);
-  border: 1px solid var(--nt-card-border);
+  border: none;
   border-radius: var(--nt-card-radius);
-  box-shadow: var(--nt-shadow);
   padding: 14px 14px 12px;
   display: flex;
   flex-direction: column;
@@ -333,7 +344,7 @@ body {
   padding: 48px 20px;
   color: var(--nt-text-muted);
   background-color: var(--nt-card-bg);
-  border: 1px solid var(--nt-card-border);
+  border: none;
   border-radius: var(--nt-card-radius);
 }
 
@@ -349,8 +360,8 @@ body {
   background-color: var(--nt-bg);
   background-image: linear-gradient(var(--nt-card-bg), var(--nt-card-bg));
   color: var(--nt-text);
-  border: 1px solid var(--nt-card-border);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22), var(--nt-shadow);
+  border: none;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
   font-size: 0.9rem;
   line-height: 1.4;
   opacity: 0;

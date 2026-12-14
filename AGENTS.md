@@ -43,7 +43,12 @@ This document captures the user's requirements, design decisions, and constraint
 
 - **Dynamic Browser Theme Integration**:
   - Colors must adapt to the active Firefox theme (`browser.theme.getCurrent()` and `browser.theme.onUpdated`) as well as OS/browser dark and light mode changes (`prefers-color-scheme: dark`).
-  - Inherit custom CSS variables exposed by `firefox-gnome-theme` / `userContent.css` (such as `--gnome-window-background`, `--gnome-card-background`, `--gnome-window-color`, `--gnome-toolbar-icon-fill`, `--gnome-accent`, `--gnome-border-color`, `--gnome-hover-color`, `--gnome-active-color`, `--gnome-card-shade-color`) when present, with fallbacks to `browser.theme` colors and native Firefox Nova light/dark palettes.
+  - **Page & Group Background Colors**:
+    - The **page background** (`--nt-bg`) matches the **inactive tab background** (the tab bar / toolbox frame: `#ffffff` / `#2e2e32` / `#000000` in `firefox-gnome-theme` -> `colors.frame` / `colors.frame_inactive` -> native light `#ebebed` / dark `#2e2e32`).
+    - The **group/card background** (`--nt-card-bg`) matches the **active tab background** (`color-mix(in srgb, currentColor 10%, ...)` in `firefox-gnome-theme` -> `colors.tab_selected` / `colors.toolbar` -> native light `#ffffff` / dark `#434347`).
+    - Colors remain static and non-changing when moving or unfocusing the window (avoiding `--gnome-headerbar-background` / `:-moz-window-inactive` backdrop transitions).
+  - Inherit custom CSS variables exposed by `firefox-gnome-theme` / `userContent.css` (such as `--gnome-tabbar-background`, `--gnome-tabbar-tab-active-background`, `--gnome-window-color`, `--gnome-toolbar-icon-fill`, `--gnome-accent`, `--gnome-border-color`, `--gnome-hover-color`, `--gnome-active-color`) when present, with fallbacks to `browser.theme` colors and native Firefox Nova light/dark palettes.
+  - Card and bar containers (`.folder-card`, `.root-links-bar`, `.empty-state`, `.nt-toast`) must have no border outline (`border: none` and no outline `box-shadow`).
 - **Corner Radii & Folder Icons Auto-Detection**:
   - Automatically detect custom theme radii (`--gnome-card-radius`, `--gnome-button-radius`, etc.) and symbolic folder icons (`--gnome-icon-folder-symbolic` / Adwaita `folder-symbolic`) when `firefox-gnome-theme` or `userContent.css` variables are active (`detectThemeRadii` in [src/newtab/newtab.js](./src/newtab/newtab.js)).
   - Fall back to native Firefox Nova defaults (`16px` card radius, `9999px` pill item radius, and native Firefox Nova `folder.svg` icon) on clean Firefox installations; do not target legacy pre-Nova ("classic"/Proton) Firefox or rely on `@import url("chrome://...")` from extension pages (blocked by `moz-extension://` origin security).
