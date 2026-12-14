@@ -2,9 +2,9 @@
 
 ![logo](./src/icons/icon-banner.svg)
 
-A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean and compact view of your **Bookmarks Toolbar** links and folders.
+A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact and expanded view of your **Bookmarks Toolbar** links and folders.
 Supports unofficial community GNOME theme.
-Requires Firefox / Firefox-based browsers version **142.0** or newer.
+Requires Firefox / Firefox-based browser version **142.0** or newer.
 
 ## Installation
 
