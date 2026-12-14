@@ -1,6 +1,4 @@
-# Bookmark Toolbar 2 New Tab
-
-[![Get the Add-on for Firefox](https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg)](https://addons.mozilla.org/en-US/firefox/addon/bookmark-toolbar-2-new-tab/)
+# <img src="./src/icons/icon.svg" alt="" width="36" height="36" align="absmiddle"> Bookmark Toolbar 2 New Tab
 
 A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact, theme-aware view of your **Bookmarks Toolbar** links and folders.
 
