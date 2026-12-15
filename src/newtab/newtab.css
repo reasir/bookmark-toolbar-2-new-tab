@@ -245,7 +245,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 4px 8px 4px 4px;
   border-radius: var(--nt-item-radius);
   background-color: color-mix(in srgb, currentColor 4.5%, transparent);
   cursor: default;
@@ -265,8 +265,28 @@ body {
   outline: none;
 }
 
+.subfolder-summary:active {
+  background-color: var(--nt-active-bg);
+}
+
 .subfolder-summary:focus-visible {
   box-shadow: 0 0 0 2px var(--nt-accent);
+}
+
+.subfolder-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--nt-item-radius);
+  cursor: default;
+  transition: background-color 0.12s ease;
+}
+
+.subfolder-toggle:hover {
+  background-color: var(--nt-hover-bg);
 }
 
 .subfolder-chevron {

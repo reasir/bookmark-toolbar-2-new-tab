@@ -152,9 +152,9 @@ body {
   min-height: 280px;
   max-height: min(460px, 60vh);
   overflow-y: auto;
-  padding: 6px;
-  background-color: color-mix(in srgb, var(--nt-bg) 55%, transparent);
-  border-radius: calc(var(--nt-card-radius) - 4px);
+  padding: 0;
+  background-color: transparent;
+  border-radius: 0;
   scrollbar-width: thin;
   scrollbar-color: var(--nt-scrollbar-thumb) var(--nt-scrollbar-track);
 }
@@ -209,13 +209,26 @@ body {
   min-width: 0;
 }
 
+.folder-tree-summary {
+  background-color: color-mix(in srgb, currentColor 4.5%, transparent);
+  font-weight: 600;
+}
+
 .folder-tree-summary::-webkit-details-marker {
   display: none;
 }
 
 .folder-tree-summary:hover,
-.folder-option:hover {
+.folder-option:hover,
+.folder-tree-summary:focus-visible,
+.folder-option:focus-visible {
   background-color: var(--nt-hover-bg);
+  outline: none;
+}
+
+.folder-tree-summary:focus-visible,
+.folder-option:focus-visible {
+  box-shadow: 0 0 0 2px var(--nt-accent);
 }
 
 .folder-tree-summary:active,

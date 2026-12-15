@@ -373,6 +373,9 @@ test("renderToolbarBookmarks renders first-level folders expanded as titles and 
   const summaries = detailsEls[0].querySelectorAll((el) => el.tagName === "summary");
   assert.equal(summaries.length, 1);
   assert.ok(summaries[0].textContent.includes("Nested Subfolder"));
+  const toggleEls = summaries[0].querySelectorAll((el) => el.className === "subfolder-toggle");
+  assert.equal(toggleEls.length, 1);
+  assert.equal(toggleEls[0].children[0].getAttribute("class"), "subfolder-chevron");
 });
 
 test("fetchToolbarChildren queries selected folder and falls back to toolbar_____ when missing", async () => {

@@ -1038,6 +1038,11 @@
       "subfolder-chevron"
     );
 
+    const toggle = doc.createElement("span");
+    toggle.className = "subfolder-toggle";
+    toggle.setAttribute("aria-hidden", "true");
+    toggle.appendChild(chevronSvg);
+
     const folderIcon = doc.createElement("span");
     folderIcon.className = "subfolder-icon";
     folderIcon.setAttribute("aria-hidden", "true");
@@ -1058,7 +1063,7 @@
     countSpan.className = "subfolder-count";
     countSpan.textContent = String(nonSeparatorCount);
 
-    summary.appendChild(chevronSvg);
+    summary.appendChild(toggle);
     summary.appendChild(folderIcon);
     summary.appendChild(titleSpan);
     summary.appendChild(countSpan);
