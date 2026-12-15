@@ -6,6 +6,8 @@ const assert = require("node:assert/strict");
 const {
   TOOLBAR_FOLDER_ID,
   STORAGE_FOLDER_ID_KEY,
+  STORAGE_REMEMBER_EXPANDED_KEY,
+  STORAGE_EXPANDED_FOLDERS_KEY,
   GNOME_FOLDER_ICON_MASK,
   FIREFOX_FOLDER_ICON_MASK,
   parseColorToRgb,
@@ -19,6 +21,7 @@ const {
   getSelectedFolderId,
   renderToolbarBookmarks,
   updateRenderedFavicons,
+  initNewTab,
   createDebouncedLoader,
   isInternalBookmarkUrl,
   getLinkOpenMode,
@@ -913,4 +916,127 @@ test("layoutMasonryColumns skips DOM rebuild when column distribution is unchang
   layoutMasonryColumns(grid, cards, folders, doc);
   assert.equal(grid.children[0], firstCols[0]);
   assert.equal(grid.children[1], firstCols[1]);
+});
+
+test("initNewTab persists expanded subfolder state across new tabs when rememberExpandedFolders is on (default) and ignores it when off", async () => {
+  const storageState = {};
+  const storageChangeListeners = [];
+  const toolbarTree = [
+    {
+      id: TOOLBAR_FOLDER_ID,
+      children: [
+        {
+          id: "f1",
+          type: "folder",
+          title: "Work",
+          children: [
+            {
+              id: "sub-1",
+              type: "folder",
+              title: "Projects",
+              children: [
+                { id: "b1", type: "bookmark", title: "Repo", url: "https://example.com/repo" }
+              ]
+            },
+            {
+              id: "sub-2",
+              type: "folder",
+              title: "Archive",
+              children: [
+                { id: "b2", type: "bookmark", title: "Old", url: "https://example.com/old" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ];
+
+  const makeExtApi = () => ({
+    bookmarks: {
+      async getSubTree() {
+        return toolbarTree;
+      }
+    },
+    storage: {
+      local: {
+        async get(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          const out = {};
+          for (const k of list) {
+            if (k in storageState) out[k] = storageState[k];
+          }
+          return out;
+        },
+        async set(obj) {
+          const changes = {};
+          for (const [k, v] of Object.entries(obj)) {
+            changes[k] = { oldValue: storageState[k], newValue: v };
+            storageState[k] = v;
+          }
+          for (const listener of storageChangeListeners) {
+            listener(changes, "local");
+          }
+        }
+      },
+      onChanged: {
+        addListener(fn) {
+          storageChangeListeners.push(fn);
+        }
+      }
+    }
+  });
+
+  const makeDoc = () => {
+    const doc = createFakeDocument();
+    const root = doc.createElement("div");
+    root.id = "bookmarks-root";
+    doc.root = root;
+    doc.getElementById = (id) => (id === "bookmarks-root" ? root : null);
+    return doc;
+  };
+
+  // Tab 1: default rememberExpandedFolders=true, expand sub-1
+  const doc1 = makeDoc();
+  await initNewTab(makeExtApi(), doc1, null);
+  const sub1Tab1 = doc1.root
+    .querySelectorAll((el) => el.tagName === "details")
+    .find((d) => d.getAttribute("data-folder-id") === "id:sub-1");
+  assert.equal(sub1Tab1.open, undefined);
+
+  sub1Tab1.open = true;
+  sub1Tab1.listeners.toggle();
+  await Promise.resolve();
+  assert.deepEqual(storageState[STORAGE_EXPANDED_FOLDERS_KEY], ["id:sub-1"]);
+
+  // Tab 2: opens with sub-1 already expanded and sub-2 collapsed
+  const doc2 = makeDoc();
+  await initNewTab(makeExtApi(), doc2, null);
+  const detailsTab2 = doc2.root.querySelectorAll((el) => el.tagName === "details");
+  const sub1Tab2 = detailsTab2.find((d) => d.getAttribute("data-folder-id") === "id:sub-1");
+  const sub2Tab2 = detailsTab2.find((d) => d.getAttribute("data-folder-id") === "id:sub-2");
+  assert.equal(sub1Tab2.open, true);
+  assert.equal(sub2Tab2.open, undefined);
+
+  // Expanding sub-2 in Tab 2 syncs to Tab 1 via storage.onChanged
+  sub2Tab2.open = true;
+  sub2Tab2.listeners.toggle();
+  await Promise.resolve();
+  const sub2Tab1 = doc1.root
+    .querySelectorAll((el) => el.tagName === "details")
+    .find((d) => d.getAttribute("data-folder-id") === "id:sub-2");
+  assert.equal(sub2Tab1.open, true);
+
+  // Tab 3: rememberExpandedFolders=false starts all subfolders collapsed and does not write state
+  storageState[STORAGE_REMEMBER_EXPANDED_KEY] = false;
+  const savedBefore = storageState[STORAGE_EXPANDED_FOLDERS_KEY].slice();
+  const doc3 = makeDoc();
+  await initNewTab(makeExtApi(), doc3, null);
+  const detailsTab3 = doc3.root.querySelectorAll((el) => el.tagName === "details");
+  assert.equal(detailsTab3.every((d) => !d.open), true);
+
+  detailsTab3[0].open = true;
+  detailsTab3[0].listeners.toggle();
+  await Promise.resolve();
+  assert.deepEqual(storageState[STORAGE_EXPANDED_FOLDERS_KEY], savedBefore);
 });

@@ -30,6 +30,32 @@
         <p id="folder-status" class="option-status" role="status" aria-live="polite"></p>
       </footer>
     </section>
+
+    <section class="options-card" aria-labelledby="behavior-heading">
+      <header class="options-header">
+        <div class="options-heading-group">
+          <h2 id="behavior-heading" class="options-title">Behavior</h2>
+        </div>
+      </header>
+      <label class="option-toggle-row" for="remember-expanded-toggle">
+        <span class="option-toggle-text">
+          <span class="option-toggle-label">Remember expanded folders</span>
+          <span class="option-toggle-description">
+            Keep sub-folders expanded across new tabs.
+          </span>
+        </span>
+        <span class="toggle-switch">
+          <input
+            id="remember-expanded-toggle"
+            type="checkbox"
+            class="toggle-input"
+            role="switch"
+            checked
+          >
+          <span class="toggle-track" aria-hidden="true"></span>
+        </span>
+      </label>
+    </section>
   </main>
   <script src="../theme.js"></script>
   <script src="options.js"></script>

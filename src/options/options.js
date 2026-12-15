@@ -3,6 +3,8 @@
 (function () {
   const DEFAULT_FOLDER_ID = "toolbar_____";
   const STORAGE_FOLDER_ID_KEY = "selectedFolderId";
+  const STORAGE_REMEMBER_EXPANDED_KEY = "rememberExpandedFolders";
+  const DEFAULT_REMEMBER_EXPANDED = true;
   const ROOT_ID = "root________";
   const SVG_NS = "http://www.w3.org/2000/svg";
   const CHEVRON_ICON_PATH =
@@ -432,11 +434,32 @@
     return DEFAULT_FOLDER_ID;
   }
 
+  async function loadRememberExpanded(storageLocal) {
+    if (!storageLocal || typeof storageLocal.get !== "function") {
+      return DEFAULT_REMEMBER_EXPANDED;
+    }
+    try {
+      const data = await storageLocal.get(STORAGE_REMEMBER_EXPANDED_KEY);
+      if (data && typeof data[STORAGE_REMEMBER_EXPANDED_KEY] === "boolean") {
+        return data[STORAGE_REMEMBER_EXPANDED_KEY];
+      }
+    } catch (_) {
+      // fall back to default
+    }
+    return DEFAULT_REMEMBER_EXPANDED;
+  }
+
+  async function saveRememberExpanded(storageLocal, enabled) {
+    if (!storageLocal || typeof storageLocal.set !== "function") return;
+    await storageLocal.set({ [STORAGE_REMEMBER_EXPANDED_KEY]: Boolean(enabled) });
+  }
+
   async function initOptions(extApiOverride, doc = document, win = typeof window !== "undefined" ? window : null) {
     if (!doc) return null;
     const listEl = doc.getElementById("folder-list");
     const resetButton = doc.getElementById("reset-button");
     const statusEl = doc.getElementById("folder-status");
+    const rememberExpandedToggle = doc.getElementById("remember-expanded-toggle");
     if (!listEl) return null;
 
     const extApi =
@@ -561,6 +584,18 @@
 
     await refreshFolders();
 
+    if (rememberExpandedToggle) {
+      rememberExpandedToggle.checked = await loadRememberExpanded(
+        extApi && extApi.storage && extApi.storage.local
+      );
+      rememberExpandedToggle.addEventListener("change", () =>
+        saveRememberExpanded(
+          extApi && extApi.storage && extApi.storage.local,
+          Boolean(rememberExpandedToggle.checked)
+        )
+      );
+    }
+
     listEl.addEventListener("keydown", (event) => {
       const visibleFolders = getVisibleFolders(currentFolderTree, expandedFolders);
       if (!visibleFolders.length) return undefined;
@@ -651,11 +686,17 @@
       typeof extApi.storage.onChanged.addListener === "function"
     ) {
       extApi.storage.onChanged.addListener((changes, area) => {
-        if (area === "local" && changes[STORAGE_FOLDER_ID_KEY]) {
+        if (area !== "local") return;
+        if (changes[STORAGE_FOLDER_ID_KEY]) {
           const nextId = changes[STORAGE_FOLDER_ID_KEY].newValue || DEFAULT_FOLDER_ID;
           selectedFolderId = resolveEffectiveFolderId(currentFolders, nextId);
           updateSelectedListOption(listEl, selectedFolderId);
           updateResetState(selectedFolderId);
+        }
+        if (changes[STORAGE_REMEMBER_EXPANDED_KEY] && rememberExpandedToggle) {
+          const nextVal = changes[STORAGE_REMEMBER_EXPANDED_KEY].newValue;
+          rememberExpandedToggle.checked =
+            typeof nextVal === "boolean" ? nextVal : DEFAULT_REMEMBER_EXPANDED;
         }
       });
     }
@@ -677,6 +718,8 @@
     module.exports = {
       DEFAULT_FOLDER_ID,
       STORAGE_FOLDER_ID_KEY,
+      STORAGE_REMEMBER_EXPANDED_KEY,
+      DEFAULT_REMEMBER_EXPANDED,
       buildFolderTree,
       collectBookmarkFolders,
       resolveEffectiveFolderId,
@@ -684,6 +727,8 @@
       updateSelectedListOption,
       loadSelectedFolderId,
       saveSelectedFolderId,
+      loadRememberExpanded,
+      saveRememberExpanded,
       initOptions
     };
   }

@@ -8,6 +8,9 @@
   const TOOLBAR_FOLDER_ID = "toolbar_____";
   const STORAGE_FAVICONS_KEY = "cachedFavicons";
   const STORAGE_FOLDER_ID_KEY = "selectedFolderId";
+  const STORAGE_REMEMBER_EXPANDED_KEY = "rememberExpandedFolders";
+  const STORAGE_EXPANDED_FOLDERS_KEY = "expandedFolders";
+  const DEFAULT_REMEMBER_EXPANDED = true;
   const MIN_COLUMN_WIDTH = 270;
   const COLUMN_GAP = 16;
   const BOOKMARK_EVENT_DEBOUNCE_MS = 50;
@@ -1300,7 +1303,7 @@
    * Render all Bookmarks Toolbar children into the root container.
    * Preserves expanded sub-directories and scroll position across re-renders.
    */
-  function renderToolbarBookmarks(toolbarChildren, container, doc = document) {
+  function renderToolbarBookmarks(toolbarChildren, container, doc = document, options = null) {
     if (!container) return;
     cleanupResizeListeners(container);
 
@@ -1319,10 +1322,18 @@
 
     const onSubfolderToggle = (folderKey, isOpen) => {
       if (!folderKey) return;
+      const hadKey = expandedSet.has(folderKey);
       if (isOpen) {
         expandedSet.add(folderKey);
       } else {
         expandedSet.delete(folderKey);
+      }
+      if (
+        hadKey !== isOpen &&
+        options &&
+        typeof options.onExpandedChange === "function"
+      ) {
+        options.onExpandedChange(expandedSet);
       }
     };
 
@@ -1534,41 +1545,132 @@
   }
 
   /**
+   * Normalize a stored expanded-folders array into a Set of valid folder keys.
+   */
+  function normalizeExpandedFolders(value) {
+    const result = new Set();
+    if (!Array.isArray(value)) return result;
+    for (let i = 0; i < value.length; i++) {
+      if (typeof value[i] === "string" && value[i].trim()) {
+        result.add(value[i]);
+      }
+    }
+    return result;
+  }
+
+  function areSetsEqual(a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.size !== b.size) return false;
+    for (const item of a) {
+      if (!b.has(item)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Synchronize `<details>` elements inside `container` with `expandedSet` in-place.
+   */
+  function applyExpandedSubfolderKeys(container, expandedSet) {
+    if (!container) return;
+    const targetSet = expandedSet instanceof Set ? expandedSet : new Set();
+
+    if (container._expandedSubfolders instanceof Set) {
+      container._expandedSubfolders.clear();
+      for (const key of targetSet) {
+        container._expandedSubfolders.add(key);
+      }
+    } else {
+      container._expandedSubfolders = new Set(targetSet);
+    }
+
+    const visit = (el) => {
+      if (!el) return;
+      if (el.tagName && el.tagName.toLowerCase() === "details") {
+        const key =
+          (typeof el.getAttribute === "function" && el.getAttribute("data-folder-id")) ||
+          el.dataset?.folderId;
+        if (key) {
+          const shouldOpen = targetSet.has(key);
+          const isOpen =
+            Boolean(el.open) ||
+            (typeof el.hasAttribute === "function" && el.hasAttribute("open")) ||
+            (typeof el.getAttribute === "function" &&
+              el.getAttribute("open") !== undefined &&
+              el.getAttribute("open") !== null);
+          if (isOpen !== shouldOpen) {
+            el.open = shouldOpen;
+            if (shouldOpen) {
+              if (typeof el.setAttribute === "function") el.setAttribute("open", "");
+            } else if (typeof el.removeAttribute === "function") {
+              el.removeAttribute("open");
+            }
+          }
+        }
+      }
+      const children = el.children || [];
+      for (let i = 0; i < children.length; i++) {
+        visit(children[i]);
+      }
+    };
+
+    visit(container);
+  }
+
+  async function saveExpandedFolders(storageLocal, expandedSet) {
+    if (!storageLocal || typeof storageLocal.set !== "function") return;
+    const list = expandedSet instanceof Set ? Array.from(expandedSet) : [];
+    try {
+      await storageLocal.set({ [STORAGE_EXPANDED_FOLDERS_KEY]: list });
+    } catch (_) {
+      // ignore storage write errors
+    }
+  }
+
+  /**
    * Initialize the New Tab page inside the browser environment.
    */
-  async function initNewTab() {
-    if (typeof document === "undefined") return;
-    const container = document.getElementById("bookmarks-root");
-    if (!container) return;
+  async function initNewTab(
+    extApiOverride,
+    doc = typeof document !== "undefined" ? document : null,
+    win = typeof window !== "undefined" ? window : null
+  ) {
+    if (!doc) return null;
+    const container = doc.getElementById("bookmarks-root");
+    if (!container) return null;
 
     const extApi =
-      typeof browser !== "undefined"
+      extApiOverride ||
+      (typeof browser !== "undefined"
         ? browser
         : typeof chrome !== "undefined"
           ? chrome
-          : null;
+          : null);
 
     const syncTheme = async () => {
       if (extApi && extApi.theme && typeof extApi.theme.getCurrent === "function") {
         try {
           const currentTheme = await extApi.theme.getCurrent();
-          applyThemeToDocument(currentTheme, document);
+          applyThemeToDocument(currentTheme, doc, win);
           return;
         } catch (_) {
           // fallback below
         }
       }
-      applyThemeToDocument(null, document);
+      applyThemeToDocument(null, doc, win);
     };
 
     let selectedFolderId = TOOLBAR_FOLDER_ID;
+    let rememberExpanded = DEFAULT_REMEMBER_EXPANDED;
+    let persistedExpandedSet = new Set();
 
     const loadStorageState = async () => {
       if (extApi && extApi.storage && extApi.storage.local) {
         try {
           const data = await extApi.storage.local.get([
             STORAGE_FAVICONS_KEY,
-            STORAGE_FOLDER_ID_KEY
+            STORAGE_FOLDER_ID_KEY,
+            STORAGE_REMEMBER_EXPANDED_KEY,
+            STORAGE_EXPANDED_FOLDERS_KEY
           ]);
           cachedFaviconsMap = (data && data[STORAGE_FAVICONS_KEY]) || {};
           const storedId = data && data[STORAGE_FOLDER_ID_KEY];
@@ -1576,9 +1678,18 @@
             typeof storedId === "string" && storedId.trim()
               ? storedId.trim()
               : TOOLBAR_FOLDER_ID;
+          rememberExpanded =
+            data && typeof data[STORAGE_REMEMBER_EXPANDED_KEY] === "boolean"
+              ? data[STORAGE_REMEMBER_EXPANDED_KEY]
+              : DEFAULT_REMEMBER_EXPANDED;
+          persistedExpandedSet = normalizeExpandedFolders(
+            data && data[STORAGE_EXPANDED_FOLDERS_KEY]
+          );
         } catch (_) {
           cachedFaviconsMap = {};
           selectedFolderId = TOOLBAR_FOLDER_ID;
+          rememberExpanded = DEFAULT_REMEMBER_EXPANDED;
+          persistedExpandedSet = new Set();
         }
       }
     };
@@ -1588,17 +1699,32 @@
         ? fetchToolbarChildren(extApi.bookmarks, selectedFolderId)
         : Promise.resolve([]);
 
-    // Fetch theme and storage (favicons + selected folder) first, then load bookmarks
-    attachInternalLinkHandlers(container, extApi, document);
+    const renderOptions = {
+      onExpandedChange(expandedSet) {
+        if (!rememberExpanded) return;
+        persistedExpandedSet = new Set(expandedSet);
+        saveExpandedFolders(
+          extApi && extApi.storage && extApi.storage.local,
+          expandedSet
+        );
+      }
+    };
+
+    // Fetch theme and storage (favicons + selected folder + expanded state) first, then load bookmarks
+    attachInternalLinkHandlers(container, extApi, doc);
 
     await Promise.all([syncTheme(), loadStorageState()]);
+    container._expandedSubfolders = rememberExpanded
+      ? new Set(persistedExpandedSet)
+      : new Set();
+
     const initialChildren = await loadBookmarks();
 
-    renderToolbarBookmarks(initialChildren, container, document);
+    renderToolbarBookmarks(initialChildren, container, doc, renderOptions);
 
     const loadAndRenderBookmarks = async () => {
       const children = await loadBookmarks();
-      renderToolbarBookmarks(children, container, document);
+      renderToolbarBookmarks(children, container, doc, renderOptions);
     };
     const scheduleLoadAndRender = createDebouncedLoader(loadAndRenderBookmarks);
 
@@ -1610,12 +1736,12 @@
       typeof extApi.theme.onUpdated.addListener === "function"
     ) {
       extApi.theme.onUpdated.addListener((updateInfo) => {
-        applyThemeToDocument(updateInfo && updateInfo.theme, document);
+        applyThemeToDocument(updateInfo && updateInfo.theme, doc, win);
       });
     }
 
-    if (typeof window !== "undefined" && window.matchMedia) {
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    if (win && win.matchMedia) {
+      const mediaQuery = win.matchMedia("(prefers-color-scheme: dark)");
       if (typeof mediaQuery.addEventListener === "function") {
         mediaQuery.addEventListener("change", syncTheme);
       }
@@ -1640,7 +1766,7 @@
         if (area !== "local") return;
         if (changes[STORAGE_FAVICONS_KEY]) {
           cachedFaviconsMap = changes[STORAGE_FAVICONS_KEY].newValue || {};
-          updateRenderedFavicons(container, document, cachedFaviconsMap);
+          updateRenderedFavicons(container, doc, cachedFaviconsMap);
         }
         if (changes[STORAGE_FOLDER_ID_KEY]) {
           const nextId = changes[STORAGE_FOLDER_ID_KEY].newValue;
@@ -1649,6 +1775,22 @@
               ? nextId.trim()
               : TOOLBAR_FOLDER_ID;
           loadAndRenderBookmarks();
+        }
+        if (changes[STORAGE_REMEMBER_EXPANDED_KEY]) {
+          const nextVal = changes[STORAGE_REMEMBER_EXPANDED_KEY].newValue;
+          rememberExpanded =
+            typeof nextVal === "boolean" ? nextVal : DEFAULT_REMEMBER_EXPANDED;
+        }
+        if (changes[STORAGE_EXPANDED_FOLDERS_KEY]) {
+          persistedExpandedSet = normalizeExpandedFolders(
+            changes[STORAGE_EXPANDED_FOLDERS_KEY].newValue
+          );
+          if (
+            rememberExpanded &&
+            !areSetsEqual(container._expandedSubfolders, persistedExpandedSet)
+          ) {
+            applyExpandedSubfolderKeys(container, persistedExpandedSet);
+          }
         }
       });
     }
@@ -1666,11 +1808,15 @@
         }
       }
     }
+
+    return { loadAndRenderBookmarks };
   }
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", initNewTab);
+      document.addEventListener("DOMContentLoaded", () => {
+        initNewTab();
+      });
     } else {
       initNewTab();
     }
@@ -1688,6 +1834,9 @@
     module.exports = {
       TOOLBAR_FOLDER_ID,
       STORAGE_FOLDER_ID_KEY,
+      STORAGE_REMEMBER_EXPANDED_KEY,
+      STORAGE_EXPANDED_FOLDERS_KEY,
+      DEFAULT_REMEMBER_EXPANDED,
       GNOME_FOLDER_ICON_MASK,
       FIREFOX_FOLDER_ICON_MASK,
       parseColorToRgb,
@@ -1705,6 +1854,10 @@
       updateRenderedFavicons,
       fetchToolbarChildren,
       getSelectedFolderId,
+      normalizeExpandedFolders,
+      applyExpandedSubfolderKeys,
+      saveExpandedFolders,
+      initNewTab,
       createDebouncedLoader,
       isInternalBookmarkUrl,
       getLinkOpenMode,

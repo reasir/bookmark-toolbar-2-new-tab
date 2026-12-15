@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const {
   DEFAULT_FOLDER_ID,
   STORAGE_FOLDER_ID_KEY,
+  STORAGE_REMEMBER_EXPANDED_KEY,
   buildFolderTree,
   collectBookmarkFolders,
   populateFolderList,
@@ -72,11 +73,15 @@ function createFakeOptionsDocument() {
   reset.id = "reset-button";
   const status = new FakeElement("p");
   status.id = "folder-status";
+  const rememberExpandedToggle = new FakeElement("input");
+  rememberExpandedToggle.id = "remember-expanded-toggle";
+  rememberExpandedToggle.checked = true;
 
   const elements = {
     "folder-list": list,
     "reset-button": reset,
-    "folder-status": status
+    "folder-status": status,
+    "remember-expanded-toggle": rememberExpandedToggle
   };
 
   return {
@@ -84,6 +89,7 @@ function createFakeOptionsDocument() {
     list,
     reset,
     status,
+    rememberExpandedToggle,
     getElementById(id) {
       return elements[id] || null;
     },
@@ -303,4 +309,14 @@ test("initOptions applies theme, loads expandable tree, handles click/keyboard n
   assert.equal(storageState[STORAGE_FOLDER_ID_KEY], DEFAULT_FOLDER_ID);
   assert.equal(getSelectedFolderIdFromList(doc.list), DEFAULT_FOLDER_ID);
   assert.equal(doc.reset.disabled, true);
+
+  // Remember expanded folders toggle defaults to true and persists changes
+  assert.equal(doc.rememberExpandedToggle.checked, true);
+  doc.rememberExpandedToggle.checked = false;
+  await doc.rememberExpandedToggle.listeners.change();
+  assert.equal(storageState[STORAGE_REMEMBER_EXPANDED_KEY], false);
+
+  doc.rememberExpandedToggle.checked = true;
+  await doc.rememberExpandedToggle.listeners.change();
+  assert.equal(storageState[STORAGE_REMEMBER_EXPANDED_KEY], true);
 });

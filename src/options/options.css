@@ -71,6 +71,9 @@ body {
   max-width: 820px;
   margin: 0 auto;
   padding: 20px clamp(16px, 3vw, 28px) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .options-card {
@@ -348,6 +351,92 @@ body {
   min-height: 1.25em;
   font-size: 0.85rem;
   color: var(--nt-text-muted);
+}
+
+.option-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 18px;
+  border-radius: var(--nt-item-radius);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.12s ease;
+}
+
+.option-toggle-row:hover {
+  background-color: var(--nt-hover-bg);
+}
+
+.option-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.option-toggle-label {
+  font-weight: 600;
+  color: var(--nt-text);
+}
+
+.option-toggle-description {
+  font-size: 0.85rem;
+  color: var(--nt-text-muted);
+}
+
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+}
+
+.toggle-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.toggle-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, currentColor 24%, transparent);
+  transition: background-color 0.15s ease;
+}
+
+.toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.toggle-input:checked + .toggle-track {
+  background-color: var(--nt-accent);
+}
+
+.toggle-input:checked + .toggle-track::after {
+  transform: translateX(18px);
+}
+
+.toggle-input:focus-visible + .toggle-track {
+  box-shadow: 0 0 0 2px var(--nt-card-bg), 0 0 0 4px var(--nt-accent);
 }
 
 @media (max-width: 520px) {

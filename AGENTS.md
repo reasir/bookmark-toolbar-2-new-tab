@@ -23,7 +23,7 @@ This document captures the user's requirements, design decisions, and constraint
 - **Folder Hierarchy & Expansion Rules**:
   - **Direct Root Links**: Bookmarks placed directly in the root of the Bookmarks Toolbar are displayed in a horizontal wrapping bar (`.root-links-bar`) at the top of the page.
   - **First-Level Folders**: Always expanded by default and **cannot be collapsed/hidden**. Their names are rendered as static section titles (`<h2 class="folder-card-title">`) inside cards (`.folder-card`).
-  - **Sub-Directories (2nd level and deeper)**: Collapsed by default (`<details class="subfolder-details">` without `open`) with the ability for the user to expand/collapse them on click (`<summary class="subfolder-summary">`).
+  - **Sub-Directories (2nd level and deeper)**: Collapsed by default (`<details class="subfolder-details">` without `open`) with the ability for the user to expand/collapse them on click (`<summary class="subfolder-summary">`). Expanded subfolder state is persisted in `browser.storage.local` (`expandedFolders`) across new tabs when the **Remember expanded folders** option (`rememberExpandedFolders`, default `true`) is enabled in Preferences.
 
 ---
 

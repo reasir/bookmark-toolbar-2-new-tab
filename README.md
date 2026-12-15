@@ -32,7 +32,7 @@ Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/f
 - **Live Sync**: Automatically updates the New Tab page whenever bookmarks or folders are created, removed, edited, moved, or reordered, or when you change the selected folder in Preferences.
 - **Direct Root Links Bar**: Bookmarks placed directly at the root of the selected folder are displayed in a horizontal wrapping bar at the top of the page.
 - **Always-Expanded First-Level Folders**: Top-level folders are rendered as titled cards so your primary categories are immediately accessible without extra clicks.
-- **Collapsible Sub-Directories**: Nested folders (2nd level and deeper) start collapsed by default and can be expanded or collapsed on click.
+- **Collapsible Sub-Directories**: Nested folders (2nd level and deeper) start collapsed by default, can be expanded or collapsed on click, and remember their expanded state across new tabs (configurable via the **Remember expanded folders** toggle in Preferences, enabled by default).
 
 ### Layout & Responsiveness
 - **Compact Multi-Column Masonry Grid**: Top-level folder cards are packed into balanced columns (each next folder is placed in the shortest column), eliminating empty vertical gaps beneath shorter folders.
