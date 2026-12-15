@@ -1,6 +1,6 @@
 {
   "name": "bookmarks-folder-2-new-tab",
-  "version": "2.3.1",
+  "version": "2.3.3",
   "description": "Firefox extension that displays Bookmarks Toolbar bookmarks in a responsive themed layout on the New Tab page.",
   "license": "MIT",
   "private": true,

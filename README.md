@@ -4,7 +4,7 @@
 
 A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact and expanded view of your chosen bookmarks folder (defaulting to **Bookmarks Toolbar**).
 Supports unofficial community GNOME theme.
-Requires Firefox / Firefox-based browser version **163.0** or newer.
+Requires Firefox / Firefox-based browser version **162.0** or newer.
 
 ## Installation
 
