@@ -1,6 +1,8 @@
 # Bookmarks Folder 2 New Tab
 
-![logo](./src/icons/icon-banner.svg)
+<p align="center">
+  <img src="./src/icons/icon.svg" alt="Bookmarks Folder 2 New Tab logo" width="128" />
+</p>
 
 A lightweight, privacy-focused Firefox WebExtension (Manifest V3) that replaces the **New Tab** page with a clean, compact and expanded view of your chosen bookmarks folder (defaulting to **Bookmarks Toolbar**).
 Supports unofficial community GNOME theme.
@@ -10,9 +12,11 @@ Requires Firefox / Firefox-based browser version **162.0** or newer.
 
 Install directly from [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/firefox/addon/bookmarks-folder-2-new-tab/):
 
-<a href="https://addons.mozilla.org/en-US/firefox/addon/bookmarks-folder-2-new-tab/">
-  <img src="https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg" alt="Get the Add-on for Firefox" width="172" />
-</a>
+<p align="center">
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/bookmarks-folder-2-new-tab/">
+    <img src="https://blog.mozilla.org/addons/files/2020/04/get-the-addon-fx-apr-2020.svg" alt="Get the Add-on for Firefox" width="172" />
+  </a>
+</p>
 
 ## Screenshots
 
